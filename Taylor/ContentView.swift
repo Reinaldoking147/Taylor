@@ -1105,6 +1105,17 @@ Task.detached(priority: .utility) {
     )
 }
 
+let hasEmptyBash = finalMsg.content.contains("```bash\n```") || finalMsg.content.contains("```bash\n\n```")
+if extractFirstToolTag(from: finalMsg.content) == nil && hasEmptyBash && toolsManager.isEnabled(.projectFiles) {
+    finalMsg.content = ""
+    finalMsg.toolSteps.append("Listou arquivos automaticamente")
+    messages[assistantIndex] = finalMsg
+    let autoFiles = await toolsManager.executeToolCall(rawTag: "[TOOL: list_files | path=\"\"]", projectRoot: projectRootURL)
+    let retryPrompt = "[ARQUIVOS REAIS DO PROJETO]:\n\(autoFiles)\n\nLeia o arquivo principal usando [TOOL: read_file | path=\"ContentView.swift\" | start=1 | end=120] ou responda diretamente."
+    await streamLlamaResponse(latestFullPrompt: retryPrompt)
+    return
+}
+
 if let toolHit = extractFirstToolTag(from: finalMsg.content) {
     var cleaned = finalMsg.content
     cleaned.removeSubrange(toolHit.range)

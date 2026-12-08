@@ -174,7 +174,7 @@ final class TaylorToolsManager: ObservableObject {
         guard !active.isEmpty else { return "" }
         var lines: [String] = [
             "=== FERRAMENTAS ATIVAS DO AGENTE ===",
-            "REGRAS OBRIGATÓRIAS DE EXECUÇÃO: Nunca narre o que vai fazer sem emitir a tag [TOOL: ...] imediatamente, e NUNCA gere blocos ```bash vazios. Para ler ou agir, emita direto [TOOL: nome | param=\"valor\"]:",
+            "REGRAS OBRIGATÓRIAS: NUNCA gere blocos ```bash vazios e NUNCA diga 'Vou analisar' sem emitir a tag. Exemplo exato de resposta correta para analisar o projeto:\n[TOOL: list_files | path=\"\"]\nEmita agora a tag necessária:",
             "- [TOOL: memory | action=\"add\" | fact=\"fato_ou_preferencia\"] -> Salve AUTOMATICAMENTE na memória duradoura sempre que o usuário revelar uma preferência, decisão técnica, correção ou detalhe do ambiente (use action=\"replace\" com old=\"...\" e fact=\"...\" para atualizar, ou action=\"remove\" com fact=\"...\" para apagar).",
         ]
         for tool in active {

@@ -1106,7 +1106,7 @@ Task.detached(priority: .utility) {
 }
 
 let hasEmptyBash = finalMsg.content.contains("```bash\n```") || finalMsg.content.contains("```bash\n\n```")
-if extractFirstToolTag(from: finalMsg.content) == nil && hasEmptyBash && toolsManager.isEnabled(.projectFiles) {
+if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsManager.isEnabled(.projectFiles) {
     finalMsg.content = ""
     finalMsg.toolSteps.append("Listou arquivos automaticamente")
     messages[assistantIndex] = finalMsg
@@ -1116,22 +1116,24 @@ if extractFirstToolTag(from: finalMsg.content) == nil && hasEmptyBash && toolsMa
     return
 }
 
-if let toolHit = extractFirstToolTag(from: finalMsg.content) {
-    var cleaned = finalMsg.content
-    cleaned.removeSubrange(toolHit.range)
-    finalMsg.content = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+let allTools = extractAllToolTags(from: finalMsg.content)
+if !allTools.isEmpty {
+    finalMsg.content = stripAllToolTags(from: finalMsg.content)
 
-    if toolsManager.requireConfirmationForDanger && isDangerousTool(toolHit.tag) {
-        finalMsg.pendingToolTag = toolHit.tag
+    if let firstDanger = allTools.first(where: { isDangerousTool($0) }), toolsManager.requireConfirmationForDanger {
+        finalMsg.pendingToolTag = firstDanger
         messages[assistantIndex] = finalMsg
         isGenerating = false
         return
-    } else {
-        let stepName = humanStepLabel(for: toolHit.tag)
+    }
+
+    var combinedOutputs: [String] = []
+    for rawTag in allTools.prefix(5) {
+        let stepName = humanStepLabel(for: rawTag)
         finalMsg.toolSteps.append(stepName)
         messages[assistantIndex] = finalMsg
 
-        var activeTag = toolHit.tag
+        var activeTag = rawTag
         if activeTag.contains("self_evolve") && autoHealAttempts >= 1 && !activeTag.contains("final_attempt=") {
             activeTag = activeTag.replacingOccurrences(of: "]", with: " | final_attempt=\"true\"]")
         }
@@ -1149,7 +1151,7 @@ if let toolHit = extractFirstToolTag(from: finalMsg.content) {
             \(errDetails)
 
             O erro já foi registrado no MEMORY.md para você nunca repeti-lo.
-            Agora leia as linhas afetadas com [TOOL: read_file | ...] se necessário e emita um novo [TOOL: self_evolve | file="\(failedFile)" | find="..." | replace="..."] para corrigir o erro (se esta tentativa também falhar, o backup será restaurado automaticamente).
+            Leia as linhas afetadas com [TOOL: read_file | ...] e emita um novo [TOOL: self_evolve | file="\(failedFile)" | find="..." | replace="..."] para corrigir.
             """
             await streamLlamaResponse(latestFullPrompt: healPrompt)
             return
@@ -1157,32 +1159,22 @@ if let toolHit = extractFirstToolTag(from: finalMsg.content) {
 
         if activeTag.contains("self_evolve") && autoHealAttempts >= 1 && toolResult.contains("aplicada e compilada com sucesso") {
             memorizeEntry("[SOLUÇÃO APRENDIDA]: O Taylor corrigiu sozinho um erro de compilação durante a auto-evolução e validou via xcodebuild.")
-            if toolsManager.isEnabled(.skillsManager) {
-                _ = await toolsManager.executeToolCall(
-                    rawTag: "[TOOL: save_skill | name=\"self-heal-swift\" | content=\"Sempre validar balanceamento de chaves, tipos explícitos e interpolação Swift antes de concluir edições em Taylor/*.swift.\"]",
-                    projectRoot: projectRootURL
-                )
-            }
         }
 
         var extraBuildCheck = ""
-        if toolHit.tag.contains("patch_file") && toolsManager.isEnabled(.autoFixBuild) && autoHealAttempts < 3 {
+        if activeTag.contains("patch_file") && toolsManager.isEnabled(.autoFixBuild) && autoHealAttempts < 3 {
             autoHealAttempts += 1
             let buildOut = await toolsManager.executeToolCall(rawTag: "[TOOL: check_build]", projectRoot: projectRootURL)
             if buildOut.contains("error:") || buildOut.contains("BUILD FAILED") {
-                extraBuildCheck = "\n\n[AUTO-CORREÇÃO (Tentativa \(autoHealAttempts)/3) — O build falhou com os erros abaixo]:\n\(buildOut)\n\nLeia o trecho exato do arquivo se precisar e emita um novo [TOOL: patch_file | ...] para corrigir o erro."
-            } else {
-                extraBuildCheck = "\n\n[AUTO-CORREÇÃO]: ✅ Compilação verificada com sucesso (sem erros)."
-                if autoHealAttempts > 1 && toolsManager.isEnabled(.skillsManager) {
-                    extraBuildCheck += " Como você resolveu um erro de compilação após \(autoHealAttempts) tentativas, se julgar útil para o futuro, emita também [TOOL: save_skill | name=\"fix-swift-build\" | content=\"resumo_da_solucao\"] para registrar esse aprendizado procedimental."
-                }
+                extraBuildCheck = "\n[AUTO-CORREÇÃO (\(autoHealAttempts)/3)]:\n\(buildOut)"
             }
         }
-
-        let followUp = "[RESULTADO DA FERRAMENTA (\(stepName))]:\n\(toolResult)\(extraBuildCheck)\n\nContinue ou conclua a resposta para o usuário."
-        await streamLlamaResponse(latestFullPrompt: followUp)
-        return
+        combinedOutputs.append("[\(stepName)]:\n\(toolResult)\(extraBuildCheck)")
     }
+
+    let followUp = combinedOutputs.joined(separator: "\n\n") + "\n\nAgora conclua sua resposta com base nos resultados acima."
+    await streamLlamaResponse(latestFullPrompt: followUp)
+    return
 }
 } catch {
 isServerOnline = false
@@ -1223,11 +1215,25 @@ func deleteTrackedProject(_ name: String) {
     }
 }
 
-func extractFirstToolTag(from text: String) -> (tag: String, range: Range<String.Index>)? {
-    guard let start = text.range(of: "[TOOL:") else { return nil }
-    guard let end = text[start.upperBound...].range(of: "]") else { return nil }
-    let fullRange = start.lowerBound..<end.upperBound
-    return (String(text[fullRange]), fullRange)
+func extractAllToolTags(from text: String) -> [String] {
+    var tags: [String] = []
+    var searchStart = text.startIndex
+    while searchStart < text.endIndex,
+          let start = text.range(of: "[TOOL:", range: searchStart..<text.endIndex),
+          let end = text[start.upperBound..<text.endIndex].range(of: "]") {
+        let fullRange = start.lowerBound..<end.upperBound
+        tags.append(String(text[fullRange]))
+        searchStart = end.upperBound
+    }
+    return tags
+}
+
+func stripAllToolTags(from text: String) -> String {
+    var result = text
+    for tag in extractAllToolTags(from: text) {
+        result = result.replacingOccurrences(of: tag, with: "")
+    }
+    return result.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 func isDangerousTool(_ tag: String) -> Bool {

@@ -65,7 +65,7 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
         case .projectFiles:
             return """
             - [TOOL: list_files | path="relativo_ou_vazio"] -> Lista arquivos do projeto.
-            - [TOOL: read_file | path="caminho/arquivo.swift" | start=1 | end=120] -> Lê linhas específicas de um arquivo.
+            - [TOOL: read_file | path="caminho/arquivo.swift" | start=1 | end=250] -> Lê linhas específicas de um arquivo.
             - [TOOL: search_code | query="termo"] -> Busca ocorrências de texto nos arquivos do projeto.
             """
         case .patchFile:
@@ -254,7 +254,7 @@ final class TaylorToolsManager: ObservableObject {
             }
             let allLines = text.components(separatedBy: .newlines)
             let start = max(1, Int(params["start"] ?? "1") ?? 1)
-            let end = min(allLines.count, Int(params["end"] ?? "120") ?? 120)
+            let end = min(allLines.count, Int(params["end"] ?? "250") ?? 250)
             guard start <= end else { return "Intervalo inválido." }
             let slice = allLines[(start - 1)..<end].enumerated().map { "\(start + $0.offset): \($0.element)" }.joined(separator: "\n")
             return "Conteúdo de \(fileURL.lastPathComponent) (linhas \(start)-\(end)):\n\(slice)"

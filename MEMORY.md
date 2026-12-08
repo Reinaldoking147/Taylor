@@ -29,3 +29,6 @@ imp
 - Sobre '/Users/rei/Desktop/Taylor/Taylor. analisa e aprende.': ```bash
 [TOOL: list_files | path=""]
 ```
+- Sobre '/Users/rei/Desktop/Taylor/Taylor essa é a pasta do projeto taylor. a p': ```bash
+[TOOL: list_files | path="Taylor"]
+```

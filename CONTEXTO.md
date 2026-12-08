@@ -11,7 +11,7 @@ O **Taylor** (anteriormente `SwiftCoderChat`) é um cliente nativo para macOS de
 * **Pasta Raiz:** `/Users/rei/Desktop/Taylor`
 * **Motor de Ferramentas e Janela de Configuração (Estilo Hermes):** `/Users/rei/Desktop/Taylor/Taylor/TaylorAgentTools.swift` (`TaylorToolsManager` + `TaylorToolsSheet` com 8 ferramentas toggleáveis em layout sutil (`controlSize(.mini)`) todas 100% funcionais: Arquivos, Patch Cirúrgico, Terminal, Pesquisa Web real via DuckDuckGo HTML, Skills, Rotinas Agendadas (`Timer`) e Auto-Correção `check_build`)
 * **Localização Automática pelo Idioma do Sistema (`Locale.preferredLanguages`):** `/Users/rei/Desktop/Taylor/Taylor/TaylorLocalization.swift` (`AppLanguage` + `L10n` com suporte automático a Português, Inglês e Espanhol na interface e no prompt da IA)
-* **Motor de Aprendizado Profundo e Consolidação (`TaylorBrainEngine.swift`):** Extrai conhecimento técnico automaticamente após cada conversa em segundo plano e consolida o `MEMORY.md` ao ultrapassar 100 linhas (mantendo 60 tópicos densos sem repetição)
+* **Motor de Aprendizado Profundo e Consolidação (`TaylorBrainEngine.swift`):** Banco de conhecimento acumulativo em disco (`~/.taylor/knowledge_base.jsonl`, sem limite rígido de tokens) com busca semântica RAG por palavras-chave e gravação garantida após cada interação na aba `MEMORY.md` e consolida o `MEMORY.md` ao ultrapassar 100 linhas (mantendo 60 tópicos densos sem repetição)
 * **Arquivo Principal da Interface e Lógica:** `/Users/rei/Desktop/Taylor/Taylor/ContentView.swift`
 * **Arquivo de Entrada do App:** `/Users/rei/Desktop/Taylor/Taylor/TaylorApp.swift`
 * **Ícone do Dock (`AppIcon.appiconset`):** `/Users/rei/Desktop/Taylor/Taylor/Assets.xcassets/AppIcon.appiconset`

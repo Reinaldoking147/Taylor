@@ -5,6 +5,42 @@ final class TaylorBrainEngine {
     static let shared = TaylorBrainEngine()
     private init() {}
 
+    private var knowledgeBaseURL: URL {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".taylor")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("knowledge_base.jsonl")
+    }
+
+    // 1. Busca instantânea no banco em disco (suporta dezenas de MB sem pesar na GPU)
+    func retrieveRelevantKnowledge(for query: String, maxSnippets: Int = 5) -> String {
+        let words = Set(
+            query.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .filter { $0.count >= 4 }
+        )
+        guard !words.isEmpty,
+              let raw = try? String(contentsOf: knowledgeBaseURL, encoding: .utf8) else { return "" }
+
+        let lines = raw.components(separatedBy: .newlines).filter { !$0.isEmpty }
+        var scored: [(score: Int, text: String)] = []
+
+        for line in lines.suffix(2000) {
+            guard let data = line.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+                  let fact = obj["fact"] else { continue }
+            let lowFact = fact.lowercased()
+            let hits = words.filter { lowFact.contains($0) }.count
+            if hits > 0 {
+                scored.append((hits, fact))
+            }
+        }
+
+        let top = scored.sorted { $0.score > $1.score }.prefix(maxSnippets).map { "- \($0.text)" }
+        guard !top.isEmpty else { return "" }
+        return "=== CONHECIMENTO RECUPERADO DO BANCO EM DISCO ===\n" + top.joined(separator: "\n")
+    }
+
+    // 2. Gravação garantida no banco em disco + atualização automática da aba MEMORY.md
     func reflectAndLearn(
         userPrompt: String,
         assistantResponse: String,
@@ -15,62 +51,52 @@ final class TaylorBrainEngine {
         let cleanUser = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAI = assistantResponse.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Ignorar saudações curtas ou respostas vazias
-        guard cleanUser.count >= 25, cleanAI.count >= 40 else { return }
+        guard cleanUser.count >= 12, cleanAI.count >= 25 else { return }
         guard !cleanUser.hasPrefix("[RESULTADO DA FERRAMENTA") else { return }
 
-        let memURL = projectRoot.appendingPathComponent("MEMORY.md")
-        let existingMemory = (try? String(contentsOf: memURL, encoding: .utf8)) ?? ""
-
         let reflectionPrompt = """
-        Analise a troca abaixo entre o usuário e o assistente e extraia APENAS 1 fato técnico novo, regra de preferência do usuário, decisão de arquitetura ou solução de erro que valha a pena memorizar para o futuro deste projeto.
-        Se não houver nenhum aprendizado novo relevante ou se já estiver na memória atual, responda exatamente: NADA
+        Resuma em UMA única frase curta e objetiva o principal aprendizado técnico, preferência do usuário ou decisão discutida abaixo. Não responda NADA; sempre extraia o ponto mais útil:
 
-        MEMÓRIA ATUAL:
-        \(String(existingMemory.prefix(4500)))
-
-        USUÁRIO: \(String(cleanUser.prefix(800)))
-        ASSISTENTE: \(String(cleanAI.prefix(1000)))
-
-        Responda em uma única frase curta e objetiva (sem markdown extra, sem prefixos):
+        USUÁRIO: \(String(cleanUser.prefix(700)))
+        ASSISTENTE: \(String(cleanAI.prefix(900)))
         """
 
-        guard let learned = await queryQuickLLM(prompt: reflectionPrompt, port: serverPort, model: modelName) else { return }
-        let trimmed = learned.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "-*•\"' "))
-
-        guard !trimmed.isEmpty,
-              !trimmed.uppercased().contains("NADA"),
-              trimmed.count >= 12,
-              trimmed.count <= 220,
-              !existingMemory.lowercased().contains(trimmed.lowercased()) else { return }
-
-        var updated = existingMemory.isEmpty ? "# Memória e Aprendizados do Projeto\n" : existingMemory
-        if !updated.hasSuffix("\n") { updated += "\n" }
-        updated += "- \(trimmed)\n"
-
-        try? updated.write(to: memURL, atomically: true, encoding: .utf8)
-        NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
-
-        // Se a memória passar de 35 linhas, consolidar automaticamente para manter alta densidade
-        let lines = updated.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if lines.count > 100 {
-            await consolidateMemory(memURL: memURL, currentContent: updated, port: serverPort, model: modelName)
+        let extracted = await queryQuickLLM(prompt: reflectionPrompt, port: serverPort, model: modelName)
+        let fact: String
+        if let rawLearned = extracted?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "-*•\"' ")),
+           rawLearned.count >= 10 {
+            fact = String(rawLearned.prefix(240))
+        } else {
+            // Fallback garantido: salva um par compacto da interação para nunca perder histórico
+            fact = "Sobre '\(String(cleanUser.prefix(70)))': \(String(cleanAI.prefix(140)))"
         }
-    }
 
-    private func consolidateMemory(memURL: URL, currentContent: String, port: Int, model: String) async {
-        let prompt = """
-        Você é o sistema de consolidação de memória de um agente de engenharia de software.
-        Reescreva a memória abaixo unindo itens repetidos, removendo informações obsoletas e mantendo no máximo 60 tópicos essenciais, claros e diretos em formato de lista (- item):
+        // Salvar no banco ilimitado em disco (~/.taylor/knowledge_base.jsonl)
+        let entry: [String: String] = [
+            "date": ISO8601DateFormatter().string(from: Date()),
+            "project": projectRoot.lastPathComponent,
+            "fact": fact
+        ]
+        if let jsonData = try? JSONSerialization.data(withJSONObject: entry),
+           let jsonLine = String(data: jsonData, encoding: .utf8) {
+            let lineData = (jsonLine + "\n").data(using: .utf8)!
+            if FileManager.default.fileExists(atPath: knowledgeBaseURL.path),
+               let handle = try? FileHandle(forWritingTo: knowledgeBaseURL) {
+                handle.seekToEndOfFile()
+                handle.write(lineData)
+                try? handle.close()
+            } else {
+                try? lineData.write(to: knowledgeBaseURL)
+            }
+        }
 
-        \(currentContent)
-        """
-        guard let consolidated = await queryQuickLLM(prompt: prompt, port: port, model: model) else { return }
-        let clean = consolidated.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean.count >= 60 {
-            let finalDoc = "# Memória Consolidada do Projeto\n" + clean + "\n"
-            try? finalDoc.write(to: memURL, atomically: true, encoding: .utf8)
+        // Atualizar também a aba MEMORY.md visível no projeto
+        let memURL = projectRoot.appendingPathComponent("MEMORY.md")
+        var updated = (try? String(contentsOf: memURL, encoding: .utf8)) ?? "# Memória e Aprendizados do Projeto\n"
+        if !updated.lowercased().contains(fact.lowercased()) {
+            if !updated.hasSuffix("\n") { updated += "\n" }
+            updated += "- \(fact)\n"
+            try? updated.write(to: memURL, atomically: true, encoding: .utf8)
             NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
         }
     }
@@ -85,12 +111,12 @@ final class TaylorBrainEngine {
         let body: [String: Any] = [
             "model": model,
             "messages": [
-                ["role": "system", "content": "Você é um extrator silencioso de conhecimento técnico. Seja extremamente conciso."],
+                ["role": "system", "content": "Extraia conhecimento técnico em 1 frase curta."],
                 ["role": "user", "content": prompt]
             ],
             "stream": false,
             "temperature": 0.1,
-            "max_tokens": 180
+            "max_tokens": 120
         ]
 
         guard let httpBody = try? JSONSerialization.data(withJSONObject: body) else { return nil }

@@ -944,6 +944,10 @@ let trimmedMemory = memoryText.trimmingCharacters(in: .whitespacesAndNewlines)
             systemSections.append("=== MEMORY.md (Aprendizados e Historico deste Projeto) ===\n\(trimmedMemory)")
         }
         systemSections.append(appLanguage.aiLanguagePrompt)
+        let ragContext = TaylorBrainEngine.shared.retrieveRelevantKnowledge(for: latestFullPrompt)
+        if !ragContext.isEmpty {
+            systemSections.append(ragContext)
+        }
         let toolsPrompt = toolsManager.buildToolsSystemPrompt()
         if !toolsPrompt.isEmpty {
             systemSections.append(toolsPrompt)

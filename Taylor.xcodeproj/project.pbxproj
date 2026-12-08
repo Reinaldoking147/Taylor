@@ -7,13 +7,14 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		B1BC2CAA30C80E8000E3E9A7 /* SwiftCoderChat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftCoderChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E070E296BC914DFB92A10649 /* TaylorLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaylorLocalization.swift; sourceTree = "<group>"; };
+		B1BC2CAA30C80E8000E3E9A7 /* Taylor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taylor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		B1BC2CAC30C80E8000E3E9A7 /* SwiftCoderChat */ = {
+		B1BC2CAC30C80E8000E3E9A7 /* Taylor */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SwiftCoderChat;
+			path = Taylor;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,7 +33,7 @@
 		B1BC2CA130C80E8000E3E9A7 = {
 			isa = PBXGroup;
 			children = (
-				B1BC2CAC30C80E8000E3E9A7 /* SwiftCoderChat */,
+				B1BC2CAC30C80E8000E3E9A7 /* Taylor */,
 				B1BC2CAB30C80E8000E3E9A7 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -40,7 +41,7 @@
 		B1BC2CAB30C80E8000E3E9A7 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				B1BC2CAA30C80E8000E3E9A7 /* SwiftCoderChat.app */,
+				B1BC2CAA30C80E8000E3E9A7 /* Taylor.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,9 +49,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B1BC2CA930C80E8000E3E9A7 /* SwiftCoderChat */ = {
+		B1BC2CA930C80E8000E3E9A7 /* Taylor */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B1BC2CB530C80E8400E3E9A7 /* Build configuration list for PBXNativeTarget "SwiftCoderChat" */;
+			buildConfigurationList = B1BC2CB530C80E8400E3E9A7 /* Build configuration list for PBXNativeTarget "Taylor" */;
 			buildPhases = (
 				B1BC2CA630C80E8000E3E9A7 /* Sources */,
 				B1BC2CA730C80E8000E3E9A7 /* Frameworks */,
@@ -61,13 +62,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				B1BC2CAC30C80E8000E3E9A7 /* SwiftCoderChat */,
+				B1BC2CAC30C80E8000E3E9A7 /* Taylor */,
 			);
-			name = SwiftCoderChat;
+			name = Taylor;
 			packageProductDependencies = (
 			);
-			productName = SwiftCoderChat;
-			productReference = B1BC2CAA30C80E8000E3E9A7 /* SwiftCoderChat.app */;
+			productName = Taylor;
+			productReference = B1BC2CAA30C80E8000E3E9A7 /* Taylor.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -85,7 +86,7 @@
 					};
 				};
 			};
-			buildConfigurationList = B1BC2CA530C80E8000E3E9A7 /* Build configuration list for PBXProject "SwiftCoderChat" */;
+			buildConfigurationList = B1BC2CA530C80E8000E3E9A7 /* Build configuration list for PBXProject "Taylor" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -99,7 +100,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				B1BC2CA930C80E8000E3E9A7 /* SwiftCoderChat */,
+				B1BC2CA930C80E8000E3E9A7 /* Taylor */,
 			);
 		};
 /* End PBXProject section */
@@ -251,17 +252,17 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Transcrever mensagens de voz enviadas pelo Telegram para o assistente.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = reinaldo.SwiftCoderChat;
+				PRODUCT_BUNDLE_IDENTIFIER = reinaldo.Taylor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -281,17 +282,17 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
-				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Transcrever mensagens de voz enviadas pelo Telegram para o assistente.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = reinaldo.SwiftCoderChat;
+				PRODUCT_BUNDLE_IDENTIFIER = reinaldo.Taylor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -306,7 +307,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B1BC2CA530C80E8000E3E9A7 /* Build configuration list for PBXProject "SwiftCoderChat" */ = {
+		B1BC2CA530C80E8000E3E9A7 /* Build configuration list for PBXProject "Taylor" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B1BC2CB330C80E8400E3E9A7 /* Debug */,
@@ -315,7 +316,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B1BC2CB530C80E8400E3E9A7 /* Build configuration list for PBXNativeTarget "SwiftCoderChat" */ = {
+		B1BC2CB530C80E8400E3E9A7 /* Build configuration list for PBXNativeTarget "Taylor" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B1BC2CB630C80E8400E3E9A7 /* Debug */,

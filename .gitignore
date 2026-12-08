@@ -1,0 +1,12 @@
+# Xcode & macOS
+.DS_Store
+*.xcuserdatad
+xcuserdata/
+DerivedData/
+build/
+.swiftpm/
+
+# Local AI Models & Temporary Files
+*.gguf
+*.bin
+.taylor/

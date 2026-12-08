@@ -1,27 +1,28 @@
 # Taylor — Native macOS Local AI Coding Agent
 
-**Taylor** is a native SwiftUI desktop client and autonomous coding agent for macOS powered by `llama.cpp` (`llama-server`). Designed for local GPU execution (Metal & Vulkan/MoltenVK), it combines persistent project context, multimodal vision, local voice transcription, remote Telegram control, and toggleable Hermes-style agent tools.
+**Taylor** é um agente autônomo e cliente nativo SwiftUI para macOS alimentado pelo `llama.cpp` (`llama-server`), com suporte a GPU Apple Silicon Metal, visão multimodal, transcrição local via voz e ferramentas estilo Hermes.
 
-## Key Features
+---
 
-- **100% Local GPU Inference:** Connects directly to `llama-server` on `http://localhost:8080` with automatic server lifecycle management, dynamic context sizing, and KV cache quantization.
-- **Persistent Project Brain:** Manage per-project `SOUL.md` (persona & style), `AGENT.md` (technical architecture rules), and `MEMORY.md` (learned session summaries) directly in the sidebar.
-- **7 Toggleable Agent Tools (Hermes-Style):**
-  1. **Read & Search Files:** List directories, inspect line ranges, and search code across your workspace.
-  2. **Surgical Code Patching:** Apply exact single-occurrence patches with automatic Swift brace validation.
-  3. **Terminal & Python Execution:** Run diagnostics, builds, and scripts inside the project root.
-  4. **Web Search:** Query live documentation and solutions without API keys.
-  5. **Reusable Skills (`SKILL.md`):** Create and load custom Markdown workflows in `~/.taylor/skills/`.
-  6. **Scheduled Tasks:** Run periodic background prompts while the app is active.
-  7. **Auto-Fix Build Loop:** Automatically runs `xcodebuild` / `swift build` after edits and self-heals compiler errors (up to 3 attempts).
-- **Safe Mode vs. Autopilot:** Require one-click approval before file modifications or shell commands, or let the agent run autonomously.
-- **Multimodal Vision & Voice:** Attach `.png`, `.jpg`, or `.webp` images (via `--mmproj`) and transcribe audio locally using `whisper.cpp`.
-- **Telegram Bridge:** Control your local agent remotely from your phone via Telegram Bot polling.
-- **Automatic System Localization:** Adapts automatically to macOS language settings (**English**, **Português**, and **Español**).
+## Downloads & Links Rápidos
 
-## Requirements & Setup
+Os links diretos para os componentes e modelos recomendados (que podem ser salvos em `~/ModelosIA/`) estão listados a seguir:
 
-1. **macOS 14.0+** and **Xcode 15+**.
-2. Compile `llama.cpp` at `~/llama.cpp/build/bin/llama-server` (and optionally `whisper.cpp` at `~/whisper.cpp/build/bin/whisper-cli`).
-3. Place your `.gguf` models inside `~/ModelosIA/` (e.g., `Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf`, `Qwen3.5-9B-Q4_K_M.gguf`).
-4. Open `Taylor.xcodeproj` in Xcode and press **`Cmd + R`**.
+### 1. Aplicação e Motores de Inferência
+* **Taylor (Repositório & Releases):** [https://github.com](https://github.com)
+* **llama.cpp (Servidor LLM Obrigatório):** [https://github.com](https://github.com)
+* **whisper.cpp (Transcrição de Voz Opcional):** [https://github.com](https://github.com) ([Modelo base](https://huggingface.co))
+
+### 2. Modelos GGUF Recomendados
+* **Codificação Swift/Python (7B):** [Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf](https://huggingface.co)
+* **Raciocínio Profundo & Visão (9B):** [Qwen3.5-9B-Q4_K_M.gguf](https://huggingface.co)
+* **Modelo Rápido e Leve (4B):** [Qwen3.5-4B-Q4_K_M.gguf](https://huggingface.co)
+* **Projetor Multimodal de Visão:** [mmproj-BF16.gguf](https://huggingface.co)
+
+---
+
+## Principais Recursos e Instalação
+
+- **Inferência 100% Local:** Conexão direta com o `llama-server` em `http://localhost:8080`.
+- **Ferramentas do Agente:** Leitura/edição de arquivos, execução de terminal/Python, buscas na web, habilidades reutilizáveis (`SKILL.md`) e loop automático de correção de build.
+- **Requisitos:** macOS 14.0+, Xcode 15+ e os modelos configurados na pasta `~/ModelosIA/`.

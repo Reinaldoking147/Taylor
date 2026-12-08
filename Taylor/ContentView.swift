@@ -1156,7 +1156,7 @@ func extractFirstToolTag(from text: String) -> (tag: String, range: Range<String
 }
 
 func isDangerousTool(_ tag: String) -> Bool {
-    return tag.contains("patch_file") || tag.contains("terminal") || tag.contains("save_skill")
+    return tag.contains("patch_file") || tag.contains("terminal") || tag.contains("save_skill") || tag.contains("self_evolve")
 }
 
 func humanStepLabel(for tag: String) -> String {
@@ -1170,6 +1170,7 @@ func humanStepLabel(for tag: String) -> String {
     if tag.contains("list_skills") { return "Consultou Skills" }
     if tag.contains("check_build") { return "Verificou compilação (xcodebuild)" }
     if tag.contains("memory") { return "Memorizou aprendizado" }
+    if tag.contains("self_evolve") { return "Auto-evoluiu próprio código" }
     return "Executou ferramenta"
 }
 

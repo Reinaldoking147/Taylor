@@ -9,6 +9,7 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
     case skillsManager = "skills_manager"
     case cronTasks = "cron_tasks"
     case autoFixBuild = "auto_fix_build"
+    case selfEvolve = "self_evolve"
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
         case .skillsManager: return L10n.t("Habilidades (SKILL.md)", "Skills (SKILL.md)", "Habilidades (SKILL.md)")
         case .cronTasks: return L10n.t("Rotinas Agendadas", "Scheduled Tasks", "Tareas Programadas")
         case .autoFixBuild: return L10n.t("Auto-Correção de Compilação", "Auto-Fix Build Errors", "Autocorrección de Compilación")
+        case .selfEvolve: return L10n.t("Auto-Evolução (Próprio Código)", "Self-Evolution (Own Code)", "Autoevolución (Código Propio)")
         }
     }
 
@@ -33,6 +35,7 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
         case .skillsManager: return "book.closed.fill"
         case .cronTasks: return "clock.arrow.2.circlepath"
         case .autoFixBuild: return "checkmark.shield.fill"
+        case .selfEvolve: return "sparkles.rectangle.stack.fill"
         }
     }
 
@@ -52,6 +55,8 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
             return "Agenda tarefas periódicas enquanto o Taylor estiver aberto (ex: verificar logs ou enviar resumo no Telegram)."
         case .autoFixBuild:
             return "Verifica automaticamente se o projeto compila (xcodebuild / swift build) após edições e lê os erros exatos para o Taylor se auto-corrigir sozinho."
+        case .selfEvolve:
+            return "Permite que o Taylor inspecione e melhore o próprio código-fonte Swift com backup automático e rollback imediato se a compilação falhar."
         }
     }
 
@@ -87,6 +92,10 @@ enum TaylorToolID: String, CaseIterable, Identifiable {
         case .autoFixBuild:
             return """
             - [TOOL: check_build] -> Compila o projeto atual em segundo plano e retorna eventuais erros do Xcode/Swift para auto-correção.
+            """
+        case .selfEvolve:
+            return """
+            - [TOOL: self_evolve | file="ContentView.swift" | find="trecho_atual" | replace="melhoria_swift"] -> Melhora o próprio código-fonte do Taylor com backup automático e teste de compilação.
             """
         }
     }
@@ -353,6 +362,66 @@ case "schedule_task":
                 }
             }
             return "✅ Rotina agendada a cada \(mins) minuto(s): '\(taskPrompt)'."
+
+        case "self_evolve":
+            guard isEnabled(.selfEvolve) else { return "Ferramenta 'Auto-Evolução (Próprio Código)' está desativada na engrenagem." }
+            guard let fileName = params["file"], let findStr = params["find"], let repStr = params["replace"],
+                  !fileName.isEmpty, !findStr.isEmpty else {
+                return "Parâmetros 'file', 'find' e 'replace' obrigatórios."
+            }
+
+            let sourceDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            let taylorRepoRoot = sourceDir.deletingLastPathComponent()
+            let targetFile = sourceDir.appendingPathComponent(URL(fileURLWithPath: fileName).lastPathComponent)
+
+            guard let originalCode = try? String(contentsOf: targetFile, encoding: .utf8) else {
+                return "Arquivo próprio não encontrado: \(targetFile.lastPathComponent)"
+            }
+
+            let hits = originalCode.components(separatedBy: findStr).count - 1
+            guard hits == 1 else {
+                return "Falha na auto-evolução: trecho encontrado \(hits) vezes (exige ocorrência única)."
+            }
+
+            let updatedCode = originalCode.replacingOccurrences(of: findStr, with: repStr)
+            let openBraces = updatedCode.filter { $0 == "{" }.count
+            let closeBraces = updatedCode.filter { $0 == "}" }.count
+            guard openBraces == closeBraces else {
+                return "Abortado: chaves desbalanceadas (\(openBraces) abertas vs \(closeBraces) fechadas)."
+            }
+
+            // Criar backup com timestamp antes de alterar o próprio código
+            let backupDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".taylor/self_backups")
+            try? FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+            let stamp = Int(Date().timeIntervalSince1970)
+            let backupFile = backupDir.appendingPathComponent("\(targetFile.lastPathComponent).\(stamp).bak")
+            try? originalCode.write(to: backupFile, atomically: true, encoding: .utf8)
+
+            // Gravar evolução e validar compilação real do Taylor via xcodebuild
+            do {
+                try updatedCode.write(to: targetFile, atomically: true, encoding: .utf8)
+            } catch {
+                return "Erro ao gravar arquivo: \(error.localizedDescription)"
+            }
+
+            let buildProc = Process()
+            buildProc.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            buildProc.currentDirectoryURL = taylorRepoRoot
+            buildProc.arguments = ["-c", "xcodebuild -scheme Taylor -configuration Debug build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD SUCCEEDED|BUILD FAILED' | tail -n 15"]
+            let pipe = Pipe()
+            buildProc.standardOutput = pipe
+            buildProc.standardError = pipe
+            try? buildProc.run()
+            buildProc.waitUntilExit()
+
+            let buildLog = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if buildLog.contains("error:") || buildLog.contains("BUILD FAILED") {
+                // Rollback automático para proteger o app
+                try? originalCode.write(to: targetFile, atomically: true, encoding: .utf8)
+                return "⚠️ Auto-evolução revertida automaticamente (rollback) porque gerou erro de compilação:\n\(buildLog)"
+            }
+
+            return "🧬 Auto-evolução aplicada e compilada com sucesso em \(targetFile.lastPathComponent)! (Backup salvo em ~/.taylor/self_backups). Recompile no Xcode (Cmd+R) para ativar a nova versão."
 
         case "check_build":
     guard isEnabled(.autoFixBuild) else { return "Ferramenta 'Auto-Correção de Compilação' está desativada." }

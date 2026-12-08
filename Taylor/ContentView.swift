@@ -155,6 +155,7 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var lastExecutionOutput: String? = nil
     @Published var memoryNotification: String? = nil
     @Published var toolsManager = TaylorToolsManager()
+    @Published var trackedProjects: [String] = TaylorBrainEngine.shared.listTrackedProjects()
     private var autoHealAttempts: Int = 0
     @Published var isRunningScript: Bool = false
 
@@ -194,6 +195,7 @@ final class LocalCoderViewModel: ObservableObject {
     
         NotificationCenter.default.addObserver(forName: NSNotification.Name("TaylorMemoryUpdated"), object: nil, queue: .main) { [weak self] _ in
             self?.loadProjectContextFiles()
+            self?.refreshTrackedProjects()
             self?.memoryNotification = "🧠 Taylor memorizou um novo aprendizado no MEMORY.md"
             Task {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -944,7 +946,7 @@ let trimmedMemory = memoryText.trimmingCharacters(in: .whitespacesAndNewlines)
             systemSections.append("=== MEMORY.md (Aprendizados e Historico deste Projeto) ===\n\(trimmedMemory)")
         }
         systemSections.append(appLanguage.aiLanguagePrompt)
-        let ragContext = TaylorBrainEngine.shared.retrieveRelevantKnowledge(for: latestFullPrompt)
+        let ragContext = TaylorBrainEngine.shared.retrieveRelevantKnowledge(for: latestFullPrompt, projectRoot: projectRootURL)
         if !ragContext.isEmpty {
             systemSections.append(ragContext)
         }
@@ -1185,6 +1187,31 @@ modelUsed: activeModel
 }
 isGenerating = false
 }
+func refreshTrackedProjects() {
+    trackedProjects = TaylorBrainEngine.shared.listTrackedProjects()
+}
+
+func switchToTrackedProject(_ name: String) {
+    let metaURL = TaylorBrainEngine.shared.projectsStorageRoot
+        .appendingPathComponent(name)
+        .appendingPathComponent("project_path.txt")
+    if let savedPath = try? String(contentsOf: metaURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+       !savedPath.isEmpty,
+       FileManager.default.fileExists(atPath: savedPath) {
+        projectRootURL = URL(fileURLWithPath: savedPath)
+        loadProjectContextFiles()
+    }
+}
+
+func deleteTrackedProject(_ name: String) {
+    TaylorBrainEngine.shared.deleteProjectMemory(projectName: name)
+    refreshTrackedProjects()
+    if projectRootURL.lastPathComponent == name {
+        memoryText = ""
+        hasMemoryFile = false
+    }
+}
+
 func extractFirstToolTag(from text: String) -> (tag: String, range: Range<String.Index>)? {
     guard let start = text.range(of: "[TOOL:") else { return nil }
     guard let end = text[start.upperBound...].range(of: "]") else { return nil }
@@ -2019,7 +2046,50 @@ Text(savedToast ? "Salvo no projeto!" : (selectedTab == 0 ? "Salvar SOUL.md" : (
 Divider().padding(.horizontal, 14)
 VStack(alignment: .leading, spacing: 8) {
     HStack {
-        Text(L10n.t("ARQUIVOS DO PROJETO", "PROJECT FILES", "ARCHIVOS DEL PROYECTO")).font(.system(size: 9.5, weight: .bold)).foregroundColor(.secondary)
+        if !vm.trackedProjects.isEmpty {
+    VStack(alignment: .leading, spacing: 5) {
+        Text(L10n.t("PROJETOS MEMORIZADOS", "MEMORIZED PROJECTS", "PROYECTOS MEMORIZADOS"))
+            .font(.system(size: 9.5, weight: .bold))
+            .foregroundColor(.secondary)
+            .tracking(0.6)
+
+        ForEach(vm.trackedProjects, id: \.self) { projName in
+            HStack(spacing: 6) {
+                Button {
+                    vm.switchToTrackedProject(projName)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: vm.projectRootURL.lastPathComponent == projName ? "folder.fill" : "folder")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(vm.projectRootURL.lastPathComponent == projName ? .purple : .secondary)
+                        Text(projName)
+                            .font(.system(size: 11, weight: vm.projectRootURL.lastPathComponent == projName ? .semibold : .regular))
+                            .foregroundColor(primaryText)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    vm.deleteTrackedProject(projName)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.red.opacity(0.75))
+                }
+                .buttonStyle(.plain)
+                .help("Apagar projeto e toda sua pasta de aprendizados")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(cardSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
+        }
+    }
+    Divider().opacity(0.6)
+}
+
+Text(L10n.t("ARQUIVOS DO PROJETO", "PROJECT FILES", "ARCHIVOS DEL PROYECTO")).font(.system(size: 9.5, weight: .bold)).foregroundColor(.secondary)
         Spacer()
         Button { vm.addProjectContextFiles() } label: {
             Label(L10n.t("Subir", "Add", "Subir"), systemImage: "plus.circle.fill").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText).padding(.horizontal, 8).padding(.vertical, 3).background(pastelBadge, in: Capsule())

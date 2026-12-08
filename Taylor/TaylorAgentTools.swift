@@ -166,6 +166,7 @@ final class TaylorToolsManager: ObservableObject {
         var lines: [String] = [
             "=== FERRAMENTAS ATIVAS DO AGENTE ===",
             "Quando precisar inspecionar ou agir no projeto, emita uma tag no formato [TOOL: nome | param=\"valor\"]:",
+            "- [TOOL: memory | action=\"add\" | fact=\"fato_ou_preferencia\"] -> Salve AUTOMATICAMENTE na memória duradoura sempre que o usuário revelar uma preferência, decisão técnica, correção ou detalhe do ambiente (use action=\"replace\" com old=\"...\" e fact=\"...\" para atualizar, ou action=\"remove\" com fact=\"...\" para apagar).",
         ]
         for tool in active {
             lines.append(tool.promptSpec)
@@ -195,6 +196,36 @@ final class TaylorToolsManager: ObservableObject {
         }
 
         switch command {
+        case "memory":
+            let action = (params["action"] ?? "add").lowercased()
+            let fact = (params["fact"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let memURL = projectRoot.appendingPathComponent("MEMORY.md")
+            var current = (try? String(contentsOf: memURL, encoding: .utf8)) ?? "# Memória do Projeto\n"
+
+            if action == "replace", let oldTxt = params["old"], !oldTxt.isEmpty, !fact.isEmpty {
+                if current.contains(oldTxt) {
+                    current = current.replacingOccurrences(of: oldTxt, with: fact)
+                    try? current.write(to: memURL, atomically: true, encoding: .utf8)
+                    NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
+                    return "🧠 Memória atualizada: '\(fact)'."
+                }
+            } else if action == "remove", !fact.isEmpty {
+                let lines = current.components(separatedBy: .newlines).filter { !$0.contains(fact) }
+                current = lines.joined(separator: "\n")
+                try? current.write(to: memURL, atomically: true, encoding: .utf8)
+                NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
+                return "🧠 Entrada removida da memória."
+            }
+
+            guard !fact.isEmpty else { return "Parâmetro 'fact' vazio." }
+            if !current.contains(fact) {
+                if !current.hasSuffix("\n") { current += "\n" }
+                current += "- \(fact)\n"
+                try? current.write(to: memURL, atomically: true, encoding: .utf8)
+                NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
+            }
+            return "🧠 Salvo autonomamente no MEMORY.md: '\(fact)'."
+
         case "list_files":
             guard isEnabled(.projectFiles) else { return "Ferramenta 'Leitura de Arquivos' desativada." }
             let sub = params["path"] ?? ""

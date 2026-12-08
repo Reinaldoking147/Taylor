@@ -192,6 +192,16 @@ final class LocalCoderViewModel: ObservableObject {
         startHealthMonitor()
         if isTelegramEnabled { startTelegramPolling() }
     
+        NotificationCenter.default.addObserver(forName: NSNotification.Name("TaylorMemoryUpdated"), object: nil, queue: .main) { [weak self] _ in
+            self?.loadProjectContextFiles()
+            self?.memoryNotification = "🧠 Taylor memorizou um novo aprendizado no MEMORY.md"
+            Task {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await MainActor.run {
+                    if self?.memoryNotification?.hasPrefix("🧠") == true { self?.memoryNotification = nil }
+                }
+            }
+        }
         NotificationCenter.default.addObserver(forName: NSNotification.Name("TaylorScheduledPrompt"), object: nil, queue: .main) { [weak self] note in
             if let prompt = note.object as? String, self?.isGenerating == false {
                 self?.sendMessage(overrideText: "[ROTINA AGENDADA]: \(prompt)")
@@ -1098,6 +1108,9 @@ if let toolHit = extractFirstToolTag(from: finalMsg.content) {
                 extraBuildCheck = "\n\n[AUTO-CORREÇÃO (Tentativa \(autoHealAttempts)/3) — O build falhou com os erros abaixo]:\n\(buildOut)\n\nLeia o trecho exato do arquivo se precisar e emita um novo [TOOL: patch_file | ...] para corrigir o erro."
             } else {
                 extraBuildCheck = "\n\n[AUTO-CORREÇÃO]: ✅ Compilação verificada com sucesso (sem erros)."
+                if autoHealAttempts > 1 && toolsManager.isEnabled(.skillsManager) {
+                    extraBuildCheck += " Como você resolveu um erro de compilação após \(autoHealAttempts) tentativas, se julgar útil para o futuro, emita também [TOOL: save_skill | name=\"fix-swift-build\" | content=\"resumo_da_solucao\"] para registrar esse aprendizado procedimental."
+                }
             }
         }
 
@@ -1141,6 +1154,7 @@ func humanStepLabel(for tag: String) -> String {
     if tag.contains("save_skill") { return "Salvou nova Skill" }
     if tag.contains("list_skills") { return "Consultou Skills" }
     if tag.contains("check_build") { return "Verificou compilação (xcodebuild)" }
+    if tag.contains("memory") { return "Memorizou aprendizado" }
     return "Executou ferramenta"
 }
 

@@ -415,13 +415,26 @@ case "schedule_task":
             buildProc.waitUntilExit()
 
             let buildLog = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let memURL = taylorRepoRoot.appendingPathComponent("MEMORY.md")
+
             if buildLog.contains("error:") || buildLog.contains("BUILD FAILED") {
-                // Rollback automático para proteger o app
-                try? originalCode.write(to: targetFile, atomically: true, encoding: .utf8)
-                return "⚠️ Auto-evolução revertida automaticamente (rollback) porque gerou erro de compilação:\n\(buildLog)"
+                let firstErr = buildLog.components(separatedBy: .newlines).first(where: { $0.contains("error:") }) ?? "Erro de compilação Swift"
+                var mem = (try? String(contentsOf: memURL, encoding: .utf8)) ?? "# Memória do Projeto\n"
+                let lesson = "- [ERRO EVITAR em \(targetFile.lastPathComponent)]: \(String(firstErr.prefix(150)))\n"
+                if !mem.contains(lesson) {
+                    mem += lesson
+                    try? mem.write(to: memURL, atomically: true, encoding: .utf8)
+                    NotificationCenter.default.post(name: NSNotification.Name("TaylorMemoryUpdated"), object: nil)
+                }
+
+                if params["final_attempt"] == "true" {
+                    try? originalCode.write(to: targetFile, atomically: true, encoding: .utf8)
+                    return "⚠️ Auto-evolução revertida (rollback após 2 tentativas) e erro registrado no MEMORY.md para aprendizado futuro:\n\(buildLog)"
+                }
+                return "SELF_EVOLVE_BUILD_ERROR|\(targetFile.lastPathComponent)|\(buildLog)"
             }
 
-            return "🧬 Auto-evolução aplicada e compilada com sucesso em \(targetFile.lastPathComponent)! (Backup salvo em ~/.taylor/self_backups). Recompile no Xcode (Cmd+R) para ativar a nova versão."
+            return "🧬 Auto-evolução aplicada e compilada com sucesso em \(targetFile.lastPathComponent)! (Backup em ~/.taylor/self_backups). Recompile no Xcode (Cmd+R)."
 
         case "check_build":
     guard isEnabled(.autoFixBuild) else { return "Ferramenta 'Auto-Correção de Compilação' está desativada." }

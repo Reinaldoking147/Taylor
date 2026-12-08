@@ -1113,7 +1113,40 @@ if let toolHit = extractFirstToolTag(from: finalMsg.content) {
         let stepName = humanStepLabel(for: toolHit.tag)
         finalMsg.toolSteps.append(stepName)
         messages[assistantIndex] = finalMsg
-        let toolResult = await toolsManager.executeToolCall(rawTag: toolHit.tag, projectRoot: projectRootURL)
+
+        var activeTag = toolHit.tag
+        if activeTag.contains("self_evolve") && autoHealAttempts >= 1 && !activeTag.contains("final_attempt=") {
+            activeTag = activeTag.replacingOccurrences(of: "]", with: " | final_attempt=\"true\"]")
+        }
+
+        let toolResult = await toolsManager.executeToolCall(rawTag: activeTag, projectRoot: projectRootURL)
+
+        if toolResult.hasPrefix("SELF_EVOLVE_BUILD_ERROR|") {
+            autoHealAttempts += 1
+            let parts = toolResult.components(separatedBy: "|")
+            let failedFile = parts.count > 1 ? parts[1] : "ContentView.swift"
+            let errDetails = parts.count > 2 ? parts[2] : toolResult
+            let healPrompt = """
+            [FALHA NA AUTO-EVOLUÇÃO — Tentativa \(autoHealAttempts)/2]:
+            A edição em '\(failedFile)' gerou erro de compilação no Xcode:
+            \(errDetails)
+
+            O erro já foi registrado no MEMORY.md para você nunca repeti-lo.
+            Agora leia as linhas afetadas com [TOOL: read_file | ...] se necessário e emita um novo [TOOL: self_evolve | file="\(failedFile)" | find="..." | replace="..."] para corrigir o erro (se esta tentativa também falhar, o backup será restaurado automaticamente).
+            """
+            await streamLlamaResponse(latestFullPrompt: healPrompt)
+            return
+        }
+
+        if activeTag.contains("self_evolve") && autoHealAttempts >= 1 && toolResult.contains("aplicada e compilada com sucesso") {
+            memorizeEntry("[SOLUÇÃO APRENDIDA]: O Taylor corrigiu sozinho um erro de compilação durante a auto-evolução e validou via xcodebuild.")
+            if toolsManager.isEnabled(.skillsManager) {
+                _ = await toolsManager.executeToolCall(
+                    rawTag: "[TOOL: save_skill | name=\"self-heal-swift\" | content=\"Sempre validar balanceamento de chaves, tipos explícitos e interpolação Swift antes de concluir edições em Taylor/*.swift.\"]",
+                    projectRoot: projectRootURL
+                )
+            }
+        }
 
         var extraBuildCheck = ""
         if toolHit.tag.contains("patch_file") && toolsManager.isEnabled(.autoFixBuild) && autoHealAttempts < 3 {

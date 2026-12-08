@@ -1084,6 +1084,21 @@ messages[assistantIndex] = finalMsg
 isServerOnline = true
 statusText = "Online"
 
+let capturedPrompt = latestFullPrompt
+let capturedReply = finalMsg.content
+let capturedRoot = projectRootURL
+let capturedPort = serverPort
+let capturedModel = selectedModel
+Task.detached(priority: .utility) {
+    await TaylorBrainEngine.shared.reflectAndLearn(
+        userPrompt: capturedPrompt,
+        assistantResponse: capturedReply,
+        projectRoot: capturedRoot,
+        serverPort: capturedPort,
+        modelName: capturedModel
+    )
+}
+
 if let toolHit = extractFirstToolTag(from: finalMsg.content) {
     var cleaned = finalMsg.content
     cleaned.removeSubrange(toolHit.range)

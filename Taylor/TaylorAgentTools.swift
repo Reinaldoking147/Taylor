@@ -238,7 +238,7 @@ final class TaylorToolsManager: ObservableObject {
         case "list_files":
             guard isEnabled(.projectFiles) else { return "Ferramenta 'Leitura de Arquivos' desativada." }
             let sub = params["path"] ?? ""
-            let target = sub.isEmpty ? projectRoot : projectRoot.appendingPathComponent(sub)
+            let target = sub.isEmpty ? projectRoot : (sub.hasPrefix("/") ? URL(fileURLWithPath: sub) : projectRoot.appendingPathComponent(sub))
             guard let items = try? FileManager.default.contentsOfDirectory(atPath: target.path) else {
                 return "Não foi possível listar: \(target.path)"
             }

@@ -5,21 +5,44 @@ final class TaylorBrainEngine {
     static let shared = TaylorBrainEngine()
     private init() {}
 
-    private var knowledgeBaseURL: URL {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".taylor")
+    var projectsStorageRoot: URL {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".taylor/projects")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("knowledge_base.jsonl")
+        return dir
     }
 
-    // 1. Busca instantânea no banco em disco (suporta dezenas de MB sem pesar na GPU)
-    func retrieveRelevantKnowledge(for query: String, maxSnippets: Int = 5) -> String {
+    func folderForProject(_ projectRoot: URL) -> URL {
+        let safeName = projectRoot.lastPathComponent
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+        let dir = projectsStorageRoot.appendingPathComponent(safeName)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func knowledgeBaseURL(for projectRoot: URL) -> URL {
+        return folderForProject(projectRoot).appendingPathComponent("knowledge_base.jsonl")
+    }
+
+    func deleteProjectMemory(projectName: String) {
+        let dir = projectsStorageRoot.appendingPathComponent(projectName)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    func listTrackedProjects() -> [String] {
+        guard let items = try? FileManager.default.contentsOfDirectory(atPath: projectsStorageRoot.path) else { return [] }
+        return items.filter { !$0.hasPrefix(".") }.sorted()
+    }
+
+    func retrieveRelevantKnowledge(for query: String, projectRoot: URL, maxSnippets: Int = 5) -> String {
         let words = Set(
             query.lowercased()
                 .components(separatedBy: CharacterSet.alphanumerics.inverted)
                 .filter { $0.count >= 4 }
         )
+        let kbURL = knowledgeBaseURL(for: projectRoot)
         guard !words.isEmpty,
-              let raw = try? String(contentsOf: knowledgeBaseURL, encoding: .utf8) else { return "" }
+              let raw = try? String(contentsOf: kbURL, encoding: .utf8) else { return "" }
 
         let lines = raw.components(separatedBy: .newlines).filter { !$0.isEmpty }
         var scored: [(score: Int, text: String)] = []
@@ -37,10 +60,9 @@ final class TaylorBrainEngine {
 
         let top = scored.sorted { $0.score > $1.score }.prefix(maxSnippets).map { "- \($0.text)" }
         guard !top.isEmpty else { return "" }
-        return "=== CONHECIMENTO RECUPERADO DO BANCO EM DISCO ===\n" + top.joined(separator: "\n")
+        return "=== CONHECIMENTO RECUPERADO (\(projectRoot.lastPathComponent)) ===\n" + top.joined(separator: "\n")
     }
 
-    // 2. Gravação garantida no banco em disco + atualização automática da aba MEMORY.md
     func reflectAndLearn(
         userPrompt: String,
         assistantResponse: String,
@@ -55,7 +77,7 @@ final class TaylorBrainEngine {
         guard !cleanUser.hasPrefix("[RESULTADO DA FERRAMENTA") else { return }
 
         let reflectionPrompt = """
-        Resuma em UMA única frase curta e objetiva o principal aprendizado técnico, preferência do usuário ou decisão discutida abaixo. Não responda NADA; sempre extraia o ponto mais útil:
+        Resuma em UMA única frase curta e objetiva o principal aprendizado técnico, preferência do usuário ou decisão discutida abaixo. Sempre extraia o ponto mais útil:
 
         USUÁRIO: \(String(cleanUser.prefix(700)))
         ASSISTENTE: \(String(cleanAI.prefix(900)))
@@ -67,32 +89,34 @@ final class TaylorBrainEngine {
            rawLearned.count >= 10 {
             fact = String(rawLearned.prefix(240))
         } else {
-            // Fallback garantido: salva um par compacto da interação para nunca perder histórico
             fact = "Sobre '\(String(cleanUser.prefix(70)))': \(String(cleanAI.prefix(140)))"
         }
 
-        // Salvar no banco ilimitado em disco (~/.taylor/knowledge_base.jsonl)
+        let kbURL = knowledgeBaseURL(for: projectRoot)
         let entry: [String: String] = [
             "date": ISO8601DateFormatter().string(from: Date()),
             "project": projectRoot.lastPathComponent,
+            "path": projectRoot.path,
             "fact": fact
         ]
         if let jsonData = try? JSONSerialization.data(withJSONObject: entry),
            let jsonLine = String(data: jsonData, encoding: .utf8) {
             let lineData = (jsonLine + "\n").data(using: .utf8)!
-            if FileManager.default.fileExists(atPath: knowledgeBaseURL.path),
-               let handle = try? FileHandle(forWritingTo: knowledgeBaseURL) {
+            if FileManager.default.fileExists(atPath: kbURL.path),
+               let handle = try? FileHandle(forWritingTo: kbURL) {
                 handle.seekToEndOfFile()
                 handle.write(lineData)
                 try? handle.close()
             } else {
-                try? lineData.write(to: knowledgeBaseURL)
+                try? lineData.write(to: kbURL)
             }
         }
 
-        // Atualizar também a aba MEMORY.md visível no projeto
+        let metaURL = folderForProject(projectRoot).appendingPathComponent("project_path.txt")
+        try? projectRoot.path.write(to: metaURL, atomically: true, encoding: .utf8)
+
         let memURL = projectRoot.appendingPathComponent("MEMORY.md")
-        var updated = (try? String(contentsOf: memURL, encoding: .utf8)) ?? "# Memória e Aprendizados do Projeto\n"
+        var updated = (try? String(contentsOf: memURL, encoding: .utf8)) ?? "# Memória e Aprendizados (\(projectRoot.lastPathComponent))\n"
         if !updated.lowercased().contains(fact.lowercased()) {
             if !updated.hasSuffix("\n") { updated += "\n" }
             updated += "- \(fact)\n"

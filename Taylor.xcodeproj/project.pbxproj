@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXFileReference section */
+		3338B3BFA2C0413A9B508912 /* TaylorWorkspaceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaylorWorkspaceManager.swift; sourceTree = "<group>"; };
 		506E46654C3543E084EA1380 /* TaylorBrainEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaylorBrainEngine.swift; sourceTree = "<group>"; };
 		B1BC2CAA30C80E8000E3E9A7 /* Taylor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taylor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */

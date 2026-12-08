@@ -80,12 +80,6 @@ struct ChatMessage: Identifiable, Equatable {
     var tokensPerSecond: Double = 0
 }
 
-struct TaylorBotWorkspace: Identifiable, Codable, Equatable {
-    var id = UUID()
-    var name: String
-    var projectPath: String
-}
-
 struct ModelOption: Identifiable, Hashable {
     let id: String
     var baseName: String {
@@ -162,7 +156,7 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var memoryNotification: String? = nil
     @Published var toolsManager = TaylorToolsManager()
     @Published var trackedProjects: [String] = TaylorBrainEngine.shared.listTrackedProjects()
-    @Published var botWorkspaces: [TaylorBotWorkspace] = []
+    @Published var workspaceManager = TaylorWorkspaceManager()
     @Published var newBotName: String = "" 
     private var autoHealAttempts: Int = 0
     @Published var isRunningScript: Bool = false
@@ -198,7 +192,6 @@ final class LocalCoderViewModel: ObservableObject {
                 self.resetLlamaServer()
             }
         }
-        self.loadBotWorkspaces()
         startHealthMonitor()
         if isTelegramEnabled { startTelegramPolling() }
     
@@ -1198,6 +1191,7 @@ modelUsed: activeModel
 )
 }
 isGenerating = false
+persistActiveBotChat()
 }
 func refreshTrackedProjects() {
     trackedProjects = TaylorBrainEngine.shared.listTrackedProjects()
@@ -1215,41 +1209,29 @@ func switchToTrackedProject(_ name: String) {
     }
 }
 
-func loadBotWorkspaces() {
-    if let data = UserDefaults.standard.data(forKey: "Taylor_BotWorkspaces"),
-       let decoded = try? JSONDecoder().decode([TaylorBotWorkspace].self, from: data) {
-        self.botWorkspaces = decoded
+func persistActiveBotChat() {
+    guard let botID = workspaceManager.activeBotID else { return }
+    let items = messages.map {
+        PersistedChatItem(role: $0.role, content: $0.content, thinking: $0.thinking, toolSteps: $0.toolSteps)
     }
+    workspaceManager.saveChatHistory(for: botID, items: items)
 }
 
-func saveBotWorkspaces() {
-    if let encoded = try? JSONEncoder().encode(botWorkspaces) {
-        UserDefaults.standard.set(encoded, forKey: "Taylor_BotWorkspaces")
-    }
-}
-
-func addBotWorkspace(name: String) {
-    let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !clean.isEmpty else { return }
-    let ws = TaylorBotWorkspace(name: clean, projectPath: projectRootURL.path)
-    botWorkspaces.append(ws)
-    saveBotWorkspaces()
-}
-
-func deleteBotWorkspace(_ ws: TaylorBotWorkspace) {
-    botWorkspaces.removeAll { $0.id == ws.id }
-    saveBotWorkspaces()
-}
-
-func switchToBotWorkspace(_ ws: TaylorBotWorkspace) {
-    guard FileManager.default.fileExists(atPath: ws.projectPath) else { return }
+func activateBotWorkspace(_ bot: TaylorBotWorkspace) {
+    persistActiveBotChat()
+    workspaceManager.activeBotID = bot.id
     withAnimation(.snappy(duration: 0.2)) {
-        self.projectRootURL = URL(fileURLWithPath: ws.projectPath)
-        UserDefaults.standard.set(ws.projectPath, forKey: self.savedProjectKey)
+        if FileManager.default.fileExists(atPath: bot.projectPath) {
+            self.projectRootURL = URL(fileURLWithPath: bot.projectPath)
+            UserDefaults.standard.set(bot.projectPath, forKey: self.savedProjectKey)
+            self.loadProjectContextFiles()
+        }
+        let savedItems = workspaceManager.loadChatHistory(for: bot.id)
+        self.messages = savedItems.map {
+            ChatMessage(role: $0.role, content: $0.content, thinking: $0.thinking, toolSteps: $0.toolSteps, attachedFileName: nil)
+        }
         self.attachedFileURL = nil
         self.lastExecutionOutput = nil
-        self.messages.removeAll()
-        self.loadProjectContextFiles()
     }
 }
 
@@ -2198,7 +2180,9 @@ Divider().padding(.horizontal, 14)
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
                     Button {
                         withAnimation(.snappy(duration: 0.18)) {
-                            vm.addBotWorkspace(name: vm.newBotName)
+                            vm.persistActiveBotChat()
+                            let created = vm.workspaceManager.createBot(name: vm.newBotName, folderURL: vm.projectRootURL)
+                            vm.activateBotWorkspace(created)
                             vm.newBotName = ""
                         }
                     } label: {
@@ -2211,15 +2195,15 @@ Divider().padding(.horizontal, 14)
                     .buttonStyle(.plain)
                     .help("Criar workspace de Bot vinculado a \(vm.projectName)")
                 }
-                ForEach(vm.botWorkspaces) { bot in
+                ForEach(vm.workspaceManager.bots) { bot in
                     HStack(spacing: 6) {
                         Button {
-                            vm.switchToBotWorkspace(bot)
+                            vm.activateBotWorkspace(bot)
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "sparkles")
                                     .font(.system(size: 10))
-                                    .foregroundColor(vm.projectRootURL.path == bot.projectPath ? .purple : .secondary)
+                                    .foregroundColor(vm.workspaceManager.activeBotID == bot.id ? .purple : .secondary)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(bot.name)
                                         .font(.system(size: 11, weight: .semibold))
@@ -2236,7 +2220,7 @@ Divider().padding(.horizontal, 14)
                         .buttonStyle(.plain)
                         Button {
                             withAnimation(.snappy(duration: 0.18)) {
-                                vm.deleteBotWorkspace(bot)
+                                vm.workspaceManager.deleteBot(bot)
                             }
                         } label: {
                             Image(systemName: "trash")

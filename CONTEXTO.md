@@ -152,3 +152,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 * **Identidade Atualizada (`SOUL.md`):** Atualizado para o nome oficial **Taylor**, removendo referências antigas de projeto.
 
 * **Workspaces de Bots por Projeto & Tela Limpa (`ContentView.swift`):** Adicionado gerenciador `TaylorBotWorkspace` na barra lateral para vincular e alternar bots por diretório de projeto e removidos botões redundantes do centro da tela inicial.
+
+* **Navegação em Duas Telas na Barra Lateral (`ProjectContextSidebar`):** Tela inicial exibe `MEUS BOTS` com criação vinculada a pastas e exclusão limpa; ao selecionar um bot, a barra alterna para o workspace exclusivo com botão `← Bots`, editores `SOUL`/`AGENT`/`MEMORY`, arquivos anexados salvos por bot e restauração contínua do histórico de chat.

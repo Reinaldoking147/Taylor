@@ -569,10 +569,55 @@ try? agentText.write(to: agentFileURL, atomically: true, encoding: .utf8)
 hasAgentFile = true
 }
 }
+func persistActiveBotState() {
+    guard var bot = workspaceManager.activeBot else { return }
+    bot.attachedFilePaths = projectContextFiles.map { $0.path }
+    workspaceManager.updateBot(bot)
+    let items = messages.map { PersistedChatItem(role: $0.role, content: $0.content, thinking: $0.thinking, toolSteps: $0.toolSteps) }
+    workspaceManager.saveChatHistory(for: bot.id, items: items)
+}
+
+func openBotWorkspace(_ bot: TaylorBotWorkspace) {
+    persistActiveBotState()
+    withAnimation(.snappy(duration: 0.22)) {
+        workspaceManager.activeBotID = bot.id
+        if FileManager.default.fileExists(atPath: bot.projectPath) {
+            self.projectRootURL = URL(fileURLWithPath: bot.projectPath)
+            UserDefaults.standard.set(bot.projectPath, forKey: self.savedProjectKey)
+            self.loadProjectContextFiles()
+        }
+        self.projectContextFiles = bot.attachedFilePaths.compactMap { FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
+        self.messages = workspaceManager.loadChatHistory(for: bot.id).map {
+            ChatMessage(role: $0.role, content: $0.content, thinking: $0.thinking, toolSteps: $0.toolSteps, attachedFileName: nil)
+        }
+        self.attachedFileURL = nil
+        self.lastExecutionOutput = nil
+    }
+}
+
+func closeActiveBotWorkspace() {
+    persistActiveBotState()
+    withAnimation(.snappy(duration: 0.22)) { workspaceManager.activeBotID = nil }
+}
+
+func createBotWithFolderPicker(name: String) {
+    let panel = NSOpenPanel()
+    panel.title = "Selecione a pasta do projeto para este Bot"
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.directoryURL = projectRootURL.deletingLastPathComponent()
+    if panel.runModal() == .OK, let url = panel.url {
+        persistActiveBotState()
+        openBotWorkspace(workspaceManager.createBot(name: name, folderURL: url))
+    }
+}
+
 func persistProjectContextFiles() {
         let key = "SwiftCoderChat_ContextFiles_" + projectRootURL.path
         let paths = projectContextFiles.map { $0.path }
         UserDefaults.standard.set(paths, forKey: key)
+        if var bot = workspaceManager.activeBot { bot.attachedFilePaths = paths; workspaceManager.updateBot(bot) }
     }
 
     func restoreProjectContextFiles() {
@@ -1447,7 +1492,7 @@ pastelMint: pastelMint,
 pastelBadge: pastelBadge,
 borderSoft: borderSoft
 )
-.frame(width: 256)
+.frame(width: 268)
 .transition(.move(edge: .leading).combined(with: .opacity))
 Rectangle()
 .fill(borderSoft)
@@ -1477,10 +1522,7 @@ HStack(spacing: 8) {
                             Image(systemName: "folder.fill")
                                 .font(.system(size: 10.5))
                                 .foregroundColor(Color(red: 0.36, green: 0.52, blue: 0.72))
-                            Text(vm.projectName)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(primaryText)
-                                .lineLimit(1)
+                            Text(vm.workspaceManager.activeBot?.name ?? vm.projectName).font(.system(size: 12, weight: .semibold)).foregroundColor(primaryText).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundColor(.secondary)
@@ -1502,7 +1544,7 @@ HStack(spacing: 8) {
                             Text(vm.statusText)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundColor(vm.isServerOnline ? (isDarkEffective ? Color(red: 0.55, green: 0.92, blue: 0.72) : Color(red: 0.15, green: 0.44, blue: 0.28)) : Color(red: 0.84, green: 0.24, blue: 0.24))
-                                .lineLimit(1)
+                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         }
 
                         Divider()
@@ -1660,41 +1702,12 @@ Image(systemName: "trash")
 ScrollViewReader { proxy in
 ScrollView(showsIndicators: false) {
 if vm.messages.isEmpty {
-VStack(spacing: 14) {
-Spacer().frame(height: 45)
-Image(systemName: "sparkles")
-.font(.system(size: 26))
-.foregroundColor(Color(red: 0.45, green: 0.52, blue: 0.65))
-.frame(width: 54, height: 54)
-.background(pastelBadge, in: Circle())
-Text(vm.projectName)
-.font(.system(size: 16, weight: .semibold))
-.foregroundColor(primaryText)
-HStack(spacing: 6) {
-if vm.hasSoulFile {
-Text("SOUL.md ativo")
-.font(.system(size: 10.5, weight: .medium))
-.padding(.horizontal, 8)
-.padding(.vertical, 3)
-.background(pastelLavender, in: Capsule())
-}
-if vm.hasAgentFile {
-Text("AGENT.md ativo")
-.font(.system(size: 10.5, weight: .medium))
-.padding(.horizontal, 8)
-.padding(.vertical, 3)
-.background(pastelMint, in: Capsule())
-}
-if !vm.hasSoulFile && !vm.hasAgentFile {
-Text("Adicione SOUL.md ou AGENT.md na barra lateral")
-.font(.system(size: 11.5))
-.foregroundColor(.secondary)
-}
-}
-
-}
-.frame(maxWidth: .infinity)
-.padding(.horizontal, 24)
+VStack(spacing: 10) {
+Spacer().frame(height: 100)
+Image(systemName: "sparkles").font(.system(size: 24)).foregroundColor(.secondary).frame(width: 52, height: 52).background(pastelBadge, in: Circle())
+Text(vm.workspaceManager.activeBot?.name ?? vm.projectName).font(.system(size: 16, weight: .semibold)).foregroundColor(primaryText)
+Text(vm.projectName).font(.system(size: 11.5)).foregroundColor(.secondary)
+}.frame(maxWidth: .infinity).padding(.horizontal, 24)
 } else {
 LazyVStack(alignment: .leading, spacing: 20) {
 ForEach(vm.messages) { msg in
@@ -1919,371 +1932,195 @@ self.isInputFocused = true
 }
 }
 struct ProjectContextSidebar: View {
-@ObservedObject var vm: LocalCoderViewModel
-let sidebarBg: Color
-let cardSurface: Color
-let primaryText: Color
-let pastelLavender: Color
-let pastelMint: Color
-let pastelBadge: Color
-let borderSoft: Color
-@State private var selectedTab: Int = 0
-@State private var savedToast: Bool = false
-var body: some View {
-ScrollView(.vertical, showsIndicators: false) {
+    @ObservedObject var vm: LocalCoderViewModel
+    let sidebarBg: Color; let cardSurface: Color; let primaryText: Color
+    let pastelLavender: Color; let pastelMint: Color; let pastelBadge: Color; let borderSoft: Color
+    @State private var selectedTab: Int = 0
+    @State private var savedToast: Bool = false
+    @State private var isCreatingBot: Bool = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let activeBot = vm.workspaceManager.activeBot {
+                botWorkspaceView(bot: activeBot).transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                botListHomeView.transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .frame(width: 268).clipped().background(sidebarBg)
+    }
+
+    private var botListHomeView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("MEUS BOTS").font(.system(size: 10.5, weight: .bold)).foregroundColor(.secondary).tracking(0.8)
+                Spacer()
+                Button { withAnimation(.snappy(duration: 0.2)) { isCreatingBot.toggle() } } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: isCreatingBot ? "xmark" : "plus").font(.system(size: 10, weight: .bold))
+                        Text(isCreatingBot ? "Cancelar" : "Novo Bot").font(.system(size: 11, weight: .semibold))
+                    }.foregroundColor(primaryText).padding(.horizontal, 9).padding(.vertical, 4.5).background(pastelLavender, in: Capsule())
+                }.buttonStyle(.plain)
+            }.padding(.horizontal, 14).padding(.top, 16)
+
+            if isCreatingBot {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Nome do Bot...", text: $vm.newBotName).textFieldStyle(.plain).font(.system(size: 11.5)).padding(.horizontal, 10).padding(.vertical, 7).background(cardSurface, in: RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(borderSoft, lineWidth: 0.8))
+                    Button {
+                        let name = vm.newBotName; vm.newBotName = ""; isCreatingBot = false
+                        vm.createBotWithFolderPicker(name: name)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "folder.badge.plus").font(.system(size: 11))
+                            Text("Escolher Pasta e Criar").font(.system(size: 11, weight: .semibold))
+                        }.foregroundColor(primaryText).frame(maxWidth: .infinity).padding(.vertical, 7).background(pastelMint, in: RoundedRectangle(cornerRadius: 9))
+                    }.buttonStyle(.plain)
+                }.padding(10).background(cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(borderSoft, lineWidth: 0.8)).padding(.horizontal, 14)
+            }
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 8) {
+                    if vm.workspaceManager.bots.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "cpu").font(.system(size: 20)).foregroundColor(.secondary.opacity(0.7))
+                            Text("Nenhum bot criado ainda").font(.system(size: 11.5, weight: .medium)).foregroundColor(.secondary)
+                            Text("Crie um bot para cada projeto com arquivos e histórico isolados.").font(.system(size: 10.5)).foregroundColor(.secondary.opacity(0.8)).multilineTextAlignment(.center)
+                        }.padding(.vertical, 28).padding(.horizontal, 14).frame(maxWidth: .infinity).background(cardSurface.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        ForEach(vm.workspaceManager.bots) { bot in
+                            HStack(spacing: 10) {
+                                Button { vm.openBotWorkspace(bot) } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold)).foregroundColor(.purple).frame(width: 28, height: 28).background(pastelLavender.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(bot.name).font(.system(size: 12, weight: .semibold)).foregroundColor(primaryText).lineLimit(1)
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "folder").font(.system(size: 9))
+                                                Text(URL(fileURLWithPath: bot.projectPath).lastPathComponent).lineLimit(1)
+                                                if !bot.attachedFilePaths.isEmpty { Text("• \(bot.attachedFilePaths.count) arq.") }
+                                            }.font(.system(size: 10)).foregroundColor(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary.opacity(0.7))
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                Button { withAnimation(.snappy(duration: 0.2)) { vm.workspaceManager.deleteBot(bot); vm.refreshTrackedProjects() } } label: {
+                                    Image(systemName: "trash").font(.system(size: 10.5)).foregroundColor(.red.opacity(0.75)).padding(5)
+                                }.buttonStyle(.plain)
+                            }.padding(10).background(cardSurface, in: RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(borderSoft, lineWidth: 0.8))
+                        }
+                    }
+                }.padding(.horizontal, 14)
+            }
+            Spacer()
+            Divider().padding(.horizontal, 14)
+            telegramFooterSection
+        }
+    }
+
+    private func botWorkspaceView(bot: TaylorBotWorkspace) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
-VStack(alignment: .leading, spacing: 4) {
-Text(L10n.t("CONTEXTO DO PROJETO", "PROJECT CONTEXT", "CONTEXTO DEL PROYECTO"))
-.font(.system(size: 9.5, weight: .bold))
-.foregroundColor(.secondary)
-HStack {
-Image(systemName: "folder.fill")
-.font(.system(size: 11))
-.foregroundColor(Color(red: 0.42, green: 0.52, blue: 0.68))
-Text(vm.projectName)
-.font(.system(size: 12.5, weight: .semibold))
-.foregroundColor(primaryText)
-.lineLimit(1)
-Spacer()
-Button(L10n.t("Trocar", "Change", "Cambiar")) {
-vm.selectProjectFolder()
-}
-.font(.system(size: 10.5, weight: .medium))
-.foregroundColor(primaryText)
-.buttonStyle(.plain)
-.padding(.horizontal, 7)
-.padding(.vertical, 3)
-.background(cardSurface, in: Capsule())
-.overlay(Capsule().strokeBorder(borderSoft, lineWidth: 0.7))
-}
-}
-.padding(.horizontal, 14)
-.padding(.top, 16)
-HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Button { vm.closeActiveBotWorkspace() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                            Text("Bots").font(.system(size: 11, weight: .semibold))
+                        }.foregroundColor(primaryText).padding(.horizontal, 9).padding(.vertical, 5).background(cardSurface, in: Capsule()).overlay(Capsule().strokeBorder(borderSoft, lineWidth: 0.8))
+                    }.buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(bot.name).font(.system(size: 12.5, weight: .bold)).foregroundColor(primaryText).lineLimit(1)
+                        Text(vm.projectName).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }.padding(.horizontal, 14).padding(.top, 16)
+
+                HStack(spacing: 6) {
+                    Button { selectedTab = 0 } label: {
+                        HStack(spacing: 4) {
+                            Circle().fill(vm.hasSoulFile ? Color.purple : Color.gray.opacity(0.35)).frame(width: 6, height: 6)
+                            Text("SOUL").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 6).background(selectedTab == 0 ? pastelLavender : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain)
+                    Button { selectedTab = 1 } label: {
+                        HStack(spacing: 4) {
+                            Circle().fill(vm.hasAgentFile ? Color.green : Color.gray.opacity(0.35)).frame(width: 6, height: 6)
+                            Text("AGENT").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 6).background(selectedTab == 1 ? pastelMint : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain)
+                    Button { selectedTab = 2 } label: {
+                        HStack(spacing: 4) {
+                            Circle().fill(vm.hasMemoryFile ? Color.orange : Color.gray.opacity(0.35)).frame(width: 6, height: 6)
+                            Text("MEMORY").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 6).background(selectedTab == 2 ? pastelBadge : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain)
+                }.padding(.horizontal, 14)
+
+                TextEditor(text: selectedTab == 0 ? $vm.soulText : (selectedTab == 1 ? $vm.agentText : $vm.memoryText))
+                    .font(.system(size: 11.5, design: .monospaced)).foregroundColor(primaryText).scrollContentBackground(.hidden)
+                    .padding(8).background(cardSurface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(borderSoft, lineWidth: 0.8))
+.frame(height: 170).padding(.horizontal, 14)
 Button {
-selectedTab = 0
-} label: {
-HStack(spacing: 4) {
-Circle()
-.fill(vm.hasSoulFile ? Color.purple : Color.gray.opacity(0.35))
-.frame(width: 6, height: 6)
-Text("SOUL.md")
-.font(.system(size: 11, weight: .semibold))
-.foregroundColor(primaryText)
-}
-.frame(maxWidth: .infinity)
-.padding(.vertical, 6)
-.background(selectedTab == 0 ? pastelLavender : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selectedTab == 0 ? Color.purple.opacity(0.35) : borderSoft, lineWidth: 0.8))
-}
-.buttonStyle(.plain)
-Button {
-selectedTab = 1
-} label: {
-HStack(spacing: 4) {
-Circle()
-.fill(vm.hasAgentFile ? Color.green : Color.gray.opacity(0.35))
-.frame(width: 6, height: 6)
-Text("AGENT.md")
-.font(.system(size: 11, weight: .semibold))
-.foregroundColor(primaryText)
-}
-.frame(maxWidth: .infinity)
-.padding(.vertical, 6)
-.background(selectedTab == 1 ? pastelMint : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selectedTab == 1 ? Color.green.opacity(0.35) : borderSoft, lineWidth: 0.8))
-}
-.buttonStyle(.plain)
-Button {
-selectedTab = 2
-} label: {
-HStack(spacing: 4) {
-Circle()
-.fill(vm.hasMemoryFile ? Color.orange : Color.gray.opacity(0.35))
-.frame(width: 6, height: 6)
-Text("MEMORY")
-.font(.system(size: 10.5, weight: .semibold))
-.foregroundColor(primaryText)
-}
-.frame(maxWidth: .infinity)
-.padding(.vertical, 6)
-.background(selectedTab == 2 ? pastelBadge : cardSurface.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-.overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selectedTab == 2 ? Color.orange.opacity(0.35) : borderSoft, lineWidth: 0.8))
-}
-.buttonStyle(.plain)
-}
-.padding(.horizontal, 14)
-HStack {
-Text(selectedTab == 0 ? "Tom, estilo e personalidade" : (selectedTab == 1 ? "Regras técnicas e arquitetura" : "Memória aprendida pela IA"))
-.font(.system(size: 10.5))
-.foregroundColor(.secondary)
-Spacer()
-Button {
-vm.importMarkdownFile(isSoul: selectedTab == 0)
-} label: {
-Label("Importar", systemImage: "square.and.arrow.down")
-.font(.system(size: 10.5, weight: .medium))
-.foregroundColor(primaryText)
-.padding(.horizontal, 8)
-.padding(.vertical, 3)
-.background(pastelBadge, in: Capsule())
-}
-.buttonStyle(.plain)
-}
-.padding(.horizontal, 14)
-ZStack(alignment: .topLeading) {
-TextEditor(text: selectedTab == 0 ? $vm.soulText : (selectedTab == 1 ? $vm.agentText : $vm.memoryText))
-.font(.system(size: 11.5, design: .monospaced))
-.foregroundColor(primaryText)
-.scrollContentBackground(.hidden)
-.padding(8)
-.background(cardSurface, in: RoundedRectangle(cornerRadius: 12))
-.overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(borderSoft, lineWidth: 0.8))
-if (selectedTab == 0 ? vm.soulText : (selectedTab == 1 ? vm.agentText : vm.memoryText)).isEmpty {
-Text(selectedTab == 0
-? "Escreva ou importe o SOUL.md exclusivo de \(vm.projectName)..."
-: (selectedTab == 1 ? "Escreva ou importe o AGENT.md exclusivo de \(vm.projectName)..." : "Memórias salvas pelo cérebro ou aprendidas automaticamente pela IA..."))
-.font(.system(size: 11))
-.foregroundColor(.secondary.opacity(0.7))
-.padding(13)
-.allowsHitTesting(false)
-}
-}
-.frame(height: 180)
-.padding(.horizontal, 14)
-HStack {
-Button {
-if selectedTab == 0 {
-vm.saveSoulFile()
-} else if selectedTab == 1 {
-vm.saveAgentFile()
-} else {
-vm.saveMemoryFile()
-}
+if selectedTab == 0 { vm.saveSoulFile() } else if selectedTab == 1 { vm.saveAgentFile() } else { vm.saveMemoryFile() }
 withAnimation { savedToast = true }
-DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-withAnimation { savedToast = false }
-}
+DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { savedToast = false } }
 } label: {
 HStack(spacing: 5) {
-Image(systemName: savedToast ? "checkmark" : "tray.and.arrow.down.fill")
-.font(.system(size: 10.5))
-Text(savedToast ? "Salvo no projeto!" : (selectedTab == 0 ? "Salvar SOUL.md" : (selectedTab == 1 ? "Salvar AGENT.md" : "Salvar MEMORY.md")))
-.font(.system(size: 11.5, weight: .semibold))
-}
-.foregroundColor(primaryText)
-.frame(maxWidth: .infinity)
-.padding(.vertical, 7)
-.background(pastelMint, in: RoundedRectangle(cornerRadius: 10))
-}
-.buttonStyle(.plain)
-}
-.padding(.horizontal, 14)
-.padding(.bottom, 16)
-
+Image(systemName: savedToast ? "checkmark" : "tray.and.arrow.down.fill").font(.system(size: 10.5))
+Text(savedToast ? "Salvo!" : (selectedTab == 0 ? "Salvar SOUL.md" : (selectedTab == 1 ? "Salvar AGENT.md" : "Salvar MEMORY.md"))).font(.system(size: 11, weight: .semibold))
+}.foregroundColor(primaryText).frame(maxWidth: .infinity).padding(.vertical, 7).background(pastelMint, in: RoundedRectangle(cornerRadius: 9))
+}.buttonStyle(.plain).padding(.horizontal, 14)
 Divider().padding(.horizontal, 14)
 VStack(alignment: .leading, spacing: 8) {
-    HStack {
-        if !vm.trackedProjects.isEmpty {
-    VStack(alignment: .leading, spacing: 5) {
-        Text(L10n.t("PROJETOS MEMORIZADOS", "MEMORIZED PROJECTS", "PROYECTOS MEMORIZADOS"))
-            .font(.system(size: 9.5, weight: .bold))
-            .foregroundColor(.secondary)
-            .tracking(0.6)
-
-        ForEach(vm.trackedProjects, id: \.self) { projName in
-            HStack(spacing: 6) {
-                Button {
-                    vm.switchToTrackedProject(projName)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: vm.projectRootURL.lastPathComponent == projName ? "folder.fill" : "folder")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(vm.projectRootURL.lastPathComponent == projName ? .purple : .secondary)
-                        Text(projName)
-                            .font(.system(size: 11, weight: vm.projectRootURL.lastPathComponent == projName ? .semibold : .regular))
-                            .foregroundColor(primaryText)
-                            .lineLimit(1)
-                        Spacer()
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    vm.deleteTrackedProject(projName)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 9.5))
-                        .foregroundColor(.red.opacity(0.75))
-                }
-                .buttonStyle(.plain)
-                .help("Apagar projeto e toda sua pasta de aprendizados")
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(cardSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
-        }
-    }
-    Divider().opacity(0.6)
+HStack {
+Text("ARQUIVOS DO BOT").font(.system(size: 9.5, weight: .bold)).foregroundColor(.secondary)
+Spacer()
+Button { vm.addProjectContextFiles() } label: {
+Label("Anexar", systemImage: "plus.circle.fill").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText).padding(.horizontal, 8).padding(.vertical, 3).background(pastelBadge, in: Capsule())
+}.buttonStyle(.plain)
 }
-
-Text(L10n.t("ARQUIVOS DO PROJETO", "PROJECT FILES", "ARCHIVOS DEL PROYECTO")).font(.system(size: 9.5, weight: .bold)).foregroundColor(.secondary)
-        Spacer()
-        Button { vm.addProjectContextFiles() } label: {
-            Label(L10n.t("Subir", "Add", "Subir"), systemImage: "plus.circle.fill").font(.system(size: 10.5, weight: .semibold)).foregroundColor(primaryText).padding(.horizontal, 8).padding(.vertical, 3).background(pastelBadge, in: Capsule())
-        }.buttonStyle(.plain)
-    }
-    if vm.projectContextFiles.isEmpty {
-        Button { vm.addProjectContextFiles() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.doc").font(.system(size: 11))
-                Text(L10n.t("Clique ou arraste arquivos", "Click or drop files", "Haz clic o arrastra archivos")).font(.system(size: 10.5))
-            }.foregroundColor(.secondary).frame(maxWidth: .infinity).padding(.vertical, 10).background(cardSurface, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(borderSoft, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        }.buttonStyle(.plain)
-    } else {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 5) {
-                ForEach(vm.projectContextFiles, id: \.self) { f in
-                    HStack(spacing: 6) {
-                        Image(systemName: f.pathExtension == "swift" ? "swift" : "doc.text").font(.system(size: 10)).foregroundColor(f.pathExtension == "swift" ? .orange : .secondary)
-                        Text(f.lastPathComponent).font(.system(size: 10.5, weight: .medium)).foregroundColor(primaryText).lineLimit(1)
-                        Spacer()
-                        Button { vm.removeProjectContextFile(f) } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundColor(.secondary) }.buttonStyle(.plain)
-                    }.padding(.horizontal, 8).padding(.vertical, 5).background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
-                }
-            }
-        }.frame(maxHeight: 110)
-    }
-}.padding(.horizontal, 14).padding(.bottom, 14).onDrop(of: [.fileURL], isTargeted: nil) { providers in
-    for pr in providers { _ = pr.loadObject(ofClass: URL.self) { u, _ in if let u = u { DispatchQueue.main.async { vm.addProjectContextURLs([u]) } } } }
-    return true
+if vm.projectContextFiles.isEmpty {
+Button { vm.addProjectContextFiles() } label: {
+HStack(spacing: 6) {
+Image(systemName: "arrow.up.doc").font(.system(size: 11))
+Text("Clique ou arraste arquivos do projeto").font(.system(size: 10.5))
+}.foregroundColor(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12).background(cardSurface, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(borderSoft, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+}.buttonStyle(.plain)
+} else {
+VStack(spacing: 5) {
+ForEach(vm.projectContextFiles, id: .self) { f in
+HStack(spacing: 6) {
+Image(systemName: f.pathExtension == "swift" ? "swift" : "doc.text").font(.system(size: 10)).foregroundColor(f.pathExtension == "swift" ? .orange : .secondary)
+Text(f.lastPathComponent).font(.system(size: 11, weight: .medium)).foregroundColor(primaryText).lineLimit(1)
+Spacer()
+Button { vm.removeProjectContextFile(f) } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundColor(.secondary) }.buttonStyle(.plain)
+}.padding(.horizontal, 9).padding(.vertical, 6).background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
+}
+}
+}
+}.padding(.horizontal, 14).padding(.bottom, 10).onDrop(of: [.fileURL], isTargeted: nil) { providers in
+for pr in providers { _ = pr.loadObject(ofClass: URL.self) { u, _ in if let u = u { DispatchQueue.main.async { vm.addProjectContextURLs([u]) } } } }
+return true
 }
 Divider().padding(.horizontal, 14)
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Image(systemName: "cpu.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.purple)
-                    Text("BOTS DO PROJETO")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                HStack(spacing: 6) {
-                    TextField("Nome do Bot...", text: $vm.newBotName)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 10.5))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
-                    Button {
-                        withAnimation(.snappy(duration: 0.18)) {
-                            vm.persistActiveBotChat()
-                            let created = vm.workspaceManager.createBot(name: vm.newBotName, folderURL: vm.projectRootURL)
-                            vm.activateBotWorkspace(created)
-                            vm.newBotName = ""
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(primaryText)
-                            .frame(width: 24, height: 24)
-                            .background(pastelLavender, in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Criar workspace de Bot vinculado a \(vm.projectName)")
-                }
-                ForEach(vm.workspaceManager.bots) { bot in
-                    HStack(spacing: 6) {
-                        Button {
-                            vm.activateBotWorkspace(bot)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 10))
-                                    .foregroundColor(vm.workspaceManager.activeBotID == bot.id ? .purple : .secondary)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(bot.name)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(primaryText)
-                                        .lineLimit(1)
-                                    Text(URL(fileURLWithPath: bot.projectPath).lastPathComponent)
-                                        .font(.system(size: 9.5))
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        Button {
-                            withAnimation(.snappy(duration: 0.18)) {
-                                vm.workspaceManager.deleteBot(bot)
-                            }
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 9.5))
-                                .foregroundColor(.red.opacity(0.75))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(cardSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.6))
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 10)
-
-            Divider().padding(.horizontal, 14)
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.blue)
-                    Text("TELEGRAM")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Toggle("", isOn: $vm.isTelegramEnabled.animation(.snappy(duration: 0.2)))
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .labelsHidden()
-                }
-                if !vm.isTelegramEnabled {
-                    SecureField("Bot Token (@BotFather)", text: $vm.telegramBotToken)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
-
-                    TextField("Seu Chat ID (@userinfobot)", text: $vm.telegramAllowedChatId)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
-                }
-                Text("Status: \(vm.telegramStatus)")
-                    .font(.system(size: 9.5))
-                    .foregroundColor(vm.isTelegramEnabled ? .green : .secondary)
-            }
-.padding(.horizontal, 14)
-.padding(.bottom, 14)
+telegramFooterSection
 }
-.frame(width: 256, alignment: .leading)
-        
-        }
-        .frame(width: 260)
-        .clipped()
-        .background(sidebarBg)
+}
+}
+private var telegramFooterSection: some View {
+VStack(alignment: .leading, spacing: 7) {
+HStack {
+Image(systemName: "paperplane.fill").font(.system(size: 10)).foregroundColor(.blue)
+Text("TELEGRAM").font(.system(size: 9.5, weight: .bold)).foregroundColor(.secondary)
+Spacer()
+Toggle("", isOn: $vm.isTelegramEnabled.animation(.snappy(duration: 0.2))).toggleStyle(.switch).controlSize(.mini).labelsHidden()
+}
+if !vm.isTelegramEnabled {
+SecureField("Bot Token (@BotFather)", text: $vm.telegramBotToken).textFieldStyle(.plain).font(.system(size: 10.5, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(cardSurface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
+TextField("Seu Chat ID (@userinfobot)", text: $vm.telegramAllowedChatId).textFieldStyle(.plain).font(.system(size: 10.5, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(cardSurface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
+}
+Text("Status: (vm.telegramStatus)").font(.system(size: 9.5)).foregroundColor(vm.isTelegramEnabled ? .green : .secondary)
+}.padding(.horizontal, 14).padding(.bottom, 14)
 }
 }
 struct PastelPillAction: View {

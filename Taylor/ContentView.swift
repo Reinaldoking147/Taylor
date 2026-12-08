@@ -80,6 +80,12 @@ struct ChatMessage: Identifiable, Equatable {
     var tokensPerSecond: Double = 0
 }
 
+struct TaylorBotWorkspace: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var projectPath: String
+}
+
 struct ModelOption: Identifiable, Hashable {
     let id: String
     var baseName: String {
@@ -156,6 +162,8 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var memoryNotification: String? = nil
     @Published var toolsManager = TaylorToolsManager()
     @Published var trackedProjects: [String] = TaylorBrainEngine.shared.listTrackedProjects()
+    @Published var botWorkspaces: [TaylorBotWorkspace] = []
+    @Published var newBotName: String = "" 
     private var autoHealAttempts: Int = 0
     @Published var isRunningScript: Bool = false
 
@@ -190,6 +198,7 @@ final class LocalCoderViewModel: ObservableObject {
                 self.resetLlamaServer()
             }
         }
+        self.loadBotWorkspaces()
         startHealthMonitor()
         if isTelegramEnabled { startTelegramPolling() }
     
@@ -1206,6 +1215,44 @@ func switchToTrackedProject(_ name: String) {
     }
 }
 
+func loadBotWorkspaces() {
+    if let data = UserDefaults.standard.data(forKey: "Taylor_BotWorkspaces"),
+       let decoded = try? JSONDecoder().decode([TaylorBotWorkspace].self, from: data) {
+        self.botWorkspaces = decoded
+    }
+}
+
+func saveBotWorkspaces() {
+    if let encoded = try? JSONEncoder().encode(botWorkspaces) {
+        UserDefaults.standard.set(encoded, forKey: "Taylor_BotWorkspaces")
+    }
+}
+
+func addBotWorkspace(name: String) {
+    let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !clean.isEmpty else { return }
+    let ws = TaylorBotWorkspace(name: clean, projectPath: projectRootURL.path)
+    botWorkspaces.append(ws)
+    saveBotWorkspaces()
+}
+
+func deleteBotWorkspace(_ ws: TaylorBotWorkspace) {
+    botWorkspaces.removeAll { $0.id == ws.id }
+    saveBotWorkspaces()
+}
+
+func switchToBotWorkspace(_ ws: TaylorBotWorkspace) {
+    guard FileManager.default.fileExists(atPath: ws.projectPath) else { return }
+    withAnimation(.snappy(duration: 0.2)) {
+        self.projectRootURL = URL(fileURLWithPath: ws.projectPath)
+        UserDefaults.standard.set(ws.projectPath, forKey: self.savedProjectKey)
+        self.attachedFileURL = nil
+        self.lastExecutionOutput = nil
+        self.messages.removeAll()
+        self.loadProjectContextFiles()
+    }
+}
+
 func deleteTrackedProject(_ name: String) {
     TaylorBrainEngine.shared.deleteProjectMemory(projectName: name)
     refreshTrackedProjects()
@@ -1662,15 +1709,7 @@ Text("Adicione SOUL.md ou AGENT.md na barra lateral")
 .foregroundColor(.secondary)
 }
 }
-HStack(spacing: 8) {
-PastelPillAction(icon: "folder", title: "Trocar Projeto", bg: pastelBadge, textColor: primaryText) {
-vm.selectProjectFolder()
-}
-PastelPillAction(icon: "doc.text", title: "Anexar .swift", bg: pastelMint, textColor: primaryText) {
-pickFileInProject()
-}
-}
-.padding(.top, 6)
+
 }
 .frame(maxWidth: .infinity)
 .padding(.horizontal, 24)
@@ -2138,6 +2177,84 @@ Text(L10n.t("ARQUIVOS DO PROJETO", "PROJECT FILES", "ARCHIVOS DEL PROYECTO")).fo
     return true
 }
 Divider().padding(.horizontal, 14)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(systemName: "cpu.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.purple)
+                    Text("BOTS DO PROJETO")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                HStack(spacing: 6) {
+                    TextField("Nome do Bot...", text: $vm.newBotName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 10.5))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(cardSurface, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
+                    Button {
+                        withAnimation(.snappy(duration: 0.18)) {
+                            vm.addBotWorkspace(name: vm.newBotName)
+                            vm.newBotName = ""
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(primaryText)
+                            .frame(width: 24, height: 24)
+                            .background(pastelLavender, in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Criar workspace de Bot vinculado a \(vm.projectName)")
+                }
+                ForEach(vm.botWorkspaces) { bot in
+                    HStack(spacing: 6) {
+                        Button {
+                            vm.switchToBotWorkspace(bot)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(vm.projectRootURL.path == bot.projectPath ? .purple : .secondary)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(bot.name)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(primaryText)
+                                        .lineLimit(1)
+                                    Text(URL(fileURLWithPath: bot.projectPath).lastPathComponent)
+                                        .font(.system(size: 9.5))
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            withAnimation(.snappy(duration: 0.18)) {
+                                vm.deleteBotWorkspace(bot)
+                            }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 9.5))
+                                .foregroundColor(.red.opacity(0.75))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(cardSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.6))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+
+            Divider().padding(.horizontal, 14)
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack {

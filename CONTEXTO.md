@@ -149,3 +149,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 * **Execução Direta Sem Narração Vazia (`AGENT.md` + `TaylorAgentTools.swift`):** Proíbe blocos `bash` vazios e obriga o modelo a emitir `[TOOL: read_file]` / `[TOOL: patch_file]` imediatamente ao analisar ou programar.
 
 * **Identidade Atualizada (`SOUL.md`):** Atualizado para o nome oficial **Taylor**, removendo referências antigas de projeto.
+
+* **Workspaces de Bots por Projeto & Tela Limpa (`ContentView.swift`):** Adicionado gerenciador `TaylorBotWorkspace` na barra lateral para vincular e alternar bots por diretório de projeto e removidos botões redundantes do centro da tela inicial.

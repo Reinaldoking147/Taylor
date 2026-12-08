@@ -139,3 +139,6 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 
 ## Preparação para GitHub
 * **Portabilidade:** Caminhos fixos substituídos por `FileManager.default.homeDirectoryForCurrentUser.path`, com `README.md` e `.gitignore` configurados na raiz do repositório.
+
+## Preparação para GitHub
+* **Portabilidade:** Caminhos fixos substituídos por `FileManager.default.homeDirectoryForCurrentUser.path`, com `README.md` e `.gitignore` configurados na raiz do repositório.

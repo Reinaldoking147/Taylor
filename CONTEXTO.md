@@ -145,3 +145,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 
 ## Preparação para GitHub
 * **Portabilidade:** Caminhos fixos substituídos por `FileManager.default.homeDirectoryForCurrentUser.path`, com `README.md` e `.gitignore` configurados na raiz do repositório.
+
+* **Execução Direta Sem Narração Vazia (`AGENT.md` + `TaylorAgentTools.swift`):** Proíbe blocos `bash` vazios e obriga o modelo a emitir `[TOOL: read_file]` / `[TOOL: patch_file]` imediatamente ao analisar ou programar.

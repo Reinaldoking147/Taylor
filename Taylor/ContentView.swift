@@ -160,6 +160,34 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var newBotName: String = "" 
     private var autoHealAttempts: Int = 0
     @Published var isRunningScript: Bool = false
+    @Published var isRebuildingApp: Bool = false
+    var taylorRepoURL: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent() }
+    var canRebuildSelf: Bool {
+        #if DEBUG
+        return FileManager.default.fileExists(atPath: taylorRepoURL.appendingPathComponent("Taylor.xcodeproj").path)
+        #else
+        return false
+        #endif
+    }
+    func rebuildAndRestartSelf() {
+        guard canRebuildSelf, !isRebuildingApp else { return }
+        isRebuildingApp = true
+        statusText = "Recompilando..."
+        let repoPath = taylorRepoURL.path
+        Task.detached(priority: .userInitiated) {
+            let cmd = "cd \"\(repoPath)\" && xcodebuild -scheme Taylor -configuration Debug -derivedDataPath /tmp/TaylorSelfRestart build CODE_SIGNING_ALLOWED=NO >/tmp/taylor_rebuild.log 2>&1 && APP_PATH=\"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\" && if [ -d \"$APP_PATH\" ]; then (sleep 0.8; open -n \"$APP_PATH\") & exit 0; else exit 1; fi"
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            proc.arguments = ["-c", cmd]
+            try? proc.run()
+            proc.waitUntilExit()
+            let ok = proc.terminationStatus == 0
+            await MainActor.run {
+                self.isRebuildingApp = false
+                if ok { NSApp.terminate(nil) } else { self.statusText = "Erro no Build"; self.lastExecutionOutput = "❌ Falha ao recompilar. Veja /tmp/taylor_rebuild.log" }
+            }
+        }
+    }
 
     private let maxHistoryWindow = 12
     private let savedProjectKey = "SwiftCoderChat_LastProjectPath"
@@ -1702,6 +1730,19 @@ Image(systemName: "gearshape.fill")
 .help("Configurações e Ferramentas do Agente (\(vm.toolsManager.enabledTools.count) ativas)")
 .sheet(isPresented: $showToolsSheet) {
 TaylorToolsSheet(manager: vm.toolsManager)
+}
+if vm.canRebuildSelf {
+    Button { vm.rebuildAndRestartSelf() } label: {
+        Image(systemName: vm.isRebuildingApp ? "hourglass" : "hammer.fill")
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundColor(vm.isRebuildingApp ? .orange : primaryText)
+            .frame(width: 28, height: 28)
+            .background(cardSurface, in: Circle())
+            .overlay(Circle().strokeBorder(borderSoft, lineWidth: 0.8))
+    }
+    .buttonStyle(.plain)
+    .disabled(vm.isRebuildingApp)
+    .help("Recompilar e reiniciar o Taylor sem abrir o Xcode")
 }
 
 Menu {

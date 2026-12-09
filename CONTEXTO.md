@@ -158,3 +158,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 * **Compilação Temporária Isolada (`TaylorAgentTools.swift`):** Os comandos `self_evolve` e `check_build` compilam em `/tmp/TaylorAgentBuild` e removem a pasta temporária logo após validar o build, evitando lock no HD externo e mantendo zero uso extra de SSD.
 
 * **Bolha Única Contínua no Loop Agêntico (`ContentView.swift`):** Todas as etapas de ferramentas (`toolSteps`) e blocos de raciocínio (`thinking`) de uma mesma tarefa são consolidados em uma única mensagem do assistente, mantendo a linha de pensamento contínua.
+
+* **Auto-Recompilação e Reinício (`rebuildAndRestartSelf`):** Botão de martelo (`hammer.fill`) exibido exclusivamente em builds `DEBUG` quando `Taylor.xcodeproj` existe no disco, permitindo recompilar e reiniciar o app após uso do `self_evolve` sem depender do Xcode aberto (oculto automaticamente em builds `Release`).

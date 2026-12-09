@@ -1147,6 +1147,20 @@ if let http = response as? HTTPURLResponse, http.statusCode != 200 {
 }
 var accumulatedRaw = ""
 var chunkCount = 0
+var lastTokenTime = Date()
+let watchdogTask = Task {
+    while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        if Date().timeIntervalSince(lastTokenTime) > 14.0 {
+            await MainActor.run {
+                self.statusText = "Timeout GPU (14s)"
+                self.currentTask?.cancel()
+            }
+            break
+        }
+    }
+}
+defer { watchdogTask.cancel() }
 for try await line in bytes.lines {
 let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 let cleanLine = trimmedLine.hasPrefix("data: ") ? String(trimmedLine.dropFirst(6)) : trimmedLine
@@ -1159,6 +1173,7 @@ let reasoningChunk = delta["reasoning_content"] as? String ?? ""
 let contentChunk = delta["content"] as? String ?? ""
 guard !reasoningChunk.isEmpty || !contentChunk.isEmpty else { continue }
 chunkCount += 1
+lastTokenTime = Date()
 if firstTokenTime == nil { firstTokenTime = Date() }
 
 let parsed: (thinking: String, answer: String, isStillThinking: Bool)

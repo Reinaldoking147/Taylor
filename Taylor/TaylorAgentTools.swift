@@ -169,6 +169,46 @@ final class TaylorToolsManager: ObservableObject {
         activeSkillsSummary = chunks.joined(separator: "\n\n")
     }
 
+        func buildOpenAIToolsSchema() -> [[String: Any]] {
+        var tools: [[String: Any]] = []
+        func makeTool(_ name: String, _ desc: String, _ props: [String: Any], _ req: [String]) -> [String: Any] {
+            return [
+                "type": "function",
+                "function": [
+                    "name": name,
+                    "description": desc,
+                    "parameters": [
+                        "type": "object",
+                        "properties": props,
+                        "required": req
+                    ]
+                ]
+            ]
+        }
+
+        if isEnabled(.projectFiles) {
+            tools.append(makeTool("list_files", "Lista arquivos e pastas do projeto.", ["path": ["type": "string", "description": "Subpasta relativa ou vazio para raiz"]], []))
+            tools.append(makeTool("read_file", "Lê linhas de um arquivo do projeto.", ["path": ["type": "string"], "start": ["type": "integer"], "end": ["type": "integer"]], ["path"]))
+            tools.append(makeTool("search_files", "Busca texto no código do projeto.", ["query": ["type": "string"]], ["query"]))
+        }
+        if isEnabled(.fileEditor) {
+            tools.append(makeTool("patch_file", "Substitui um trecho exato em um arquivo do projeto.", ["path": ["type": "string"], "find": ["type": "string"], "replace": ["type": "string"]], ["path", "find", "replace"]))
+        }
+        if isEnabled(.terminalExec) {
+            tools.append(makeTool("terminal", "Executa um comando shell no diretório do projeto.", ["command": ["type": "string"]], ["command"]))
+        }
+        if isEnabled(.webSearch) {
+            tools.append(makeTool("web_search", "Pesquisa informações na web.", ["query": ["type": "string"]], ["query"]))
+        }
+        if isEnabled(.autoFixBuild) {
+            tools.append(makeTool("check_build", "Compila o projeto Xcode e retorna erros.", [:], []))
+        }
+        if isEnabled(.selfEvolve) {
+            tools.append(makeTool("self_evolve", "Edita o código-fonte do próprio Taylor com backup e validação de build.", ["file": ["type": "string"], "find": ["type": "string"], "replace": ["type": "string"]], ["file", "find", "replace"]))
+        }
+        return tools
+    }
+
     func buildToolsSystemPrompt() -> String {
         let active = TaylorToolID.allCases.filter { isEnabled($0) }
         guard !active.isEmpty else { return "" }

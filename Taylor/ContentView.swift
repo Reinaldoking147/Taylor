@@ -159,6 +159,7 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var workspaceManager = TaylorWorkspaceManager()
     @Published var newBotName: String = "" 
     private var autoHealAttempts: Int = 0
+    private var thinkingRecoveryAttempts: Int = 0
     @Published var isRunningScript: Bool = false
     @Published var isRebuildingApp: Bool = false
     var taylorRepoURL: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent() }
@@ -175,7 +176,7 @@ final class LocalCoderViewModel: ObservableObject {
         statusText = "Recompilando..."
         let repoPath = taylorRepoURL.path
         Task.detached(priority: .userInitiated) {
-            let cmd = "cd \"\(repoPath)\" && xcodebuild -scheme Taylor -configuration Debug -derivedDataPath /tmp/TaylorSelfRestart build CODE_SIGNING_ALLOWED=NO >/tmp/taylor_rebuild.log 2>&1 && APP_PATH=\"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\" && if [ -d \"$APP_PATH\" ]; then (sleep 0.8; open -n \"$APP_PATH\") & exit 0; else exit 1; fi"
+            let cmd = "cd \"\(repoPath)\" && xcodebuild -scheme Taylor -destination \"platform=macOS\" -configuration Debug -derivedDataPath /tmp/TaylorSelfRestart build CODE_SIGNING_ALLOWED=NO >/tmp/taylor_rebuild.log 2>&1 && APP_PATH=\"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\" && if [ -d \"$APP_PATH\" ]; then (sleep 0.8; open -n \"$APP_PATH\") & exit 0; else exit 1; fi"
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/bin/zsh")
             proc.arguments = ["-c", cmd]
@@ -184,7 +185,7 @@ final class LocalCoderViewModel: ObservableObject {
             let ok = proc.terminationStatus == 0
             await MainActor.run {
                 self.isRebuildingApp = false
-                if ok { NSApp.terminate(nil) } else { self.statusText = "Erro no Build"; self.lastExecutionOutput = "❌ Falha ao recompilar. Veja /tmp/taylor_rebuild.log" }
+                if ok { NSApp.terminate(nil) } else { let logErr = (try? String(contentsOfFile: "/tmp/taylor_rebuild.log", encoding: .utf8))?.components(separatedBy: .newlines).filter { $0.contains("error:") }.suffix(3).joined(separator: "\n") ?? ""; self.statusText = self.isServerOnline ? "Online" : "Offline"; self.lastExecutionOutput = "❌ Falha ao recompilar:\n" + (logErr.isEmpty ? "Veja /tmp/taylor_rebuild.log" : logErr) }
             }
         }
     }
@@ -898,6 +899,7 @@ messages.removeAll { $0.id == id }
 
     func sendMessage(overrideText: String? = nil) {
         self.autoHealAttempts = 0
+        self.thinkingRecoveryAttempts = 0
 let rawText = overrideText ?? inputText
 let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
 guard !trimmed.isEmpty, !isGenerating else { return }
@@ -1190,7 +1192,8 @@ let thinkingTools = extractAllToolTags(from: finalMsg.thinking)
 if extractAllToolTags(from: finalMsg.content).isEmpty && !thinkingTools.isEmpty {
     finalMsg.content = thinkingTools.joined(separator: "\n")
 } else if finalMsg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !finalMsg.thinking.isEmpty {
-    if toolsManager.isEnabled(.projectFiles) {
+    if toolsManager.isEnabled(.projectFiles) && thinkingRecoveryAttempts < 1 {
+        thinkingRecoveryAttempts += 1
         finalMsg.toolSteps.append("Inspecionou projeto automaticamente")
         messages[assistantIndex] = finalMsg
         let filesList = await toolsManager.executeToolCall(rawTag: "[TOOL: list_files | path=\"\"]", projectRoot: projectRootURL)

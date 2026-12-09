@@ -1095,7 +1095,7 @@ if isShortGreeting {
 } else {
     apiMessages.append(["role": "user", "content": safeUserPrompt])
 }
-let body: [String: Any] = [
+var body: [String: Any] = [
 "model": selectedModel,
 "messages": apiMessages,
 "stream": true,

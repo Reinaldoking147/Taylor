@@ -25,3 +25,8 @@ No arquivo `TaylorApp.swift`, já  | Usuário: procure por erros nos arquivos. a
 2. `Taylo | Usuário: procure por erros.
 
 - [09/12 00:33] Resumo de sessão limpa: Taylor: Não foram encontrados erros visíveis no código fornecido do arquivo `TaylorApp.swift`. O código é simplesmente responsáv | Usuário: quais sao os arquivos swift do projeto?
+
+- [09/12 00:47] Resumo de sessão limpa: Taylor: Os seguintes são os arquivos Swift presentes em sua pasta `/Users/rei/Desktop/Taylor`:
+
+1. `ContentView.swift`
+2. `Taylo | Usuário: procure por erros.

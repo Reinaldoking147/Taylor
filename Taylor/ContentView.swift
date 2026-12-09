@@ -2090,7 +2090,7 @@ Text("Clique ou arraste arquivos do projeto").font(.system(size: 10.5))
 }.buttonStyle(.plain)
 } else {
 VStack(spacing: 5) {
-ForEach(vm.projectContextFiles, id: .self) { f in
+ForEach(vm.projectContextFiles, id: \.path) { f in
 HStack(spacing: 6) {
 Image(systemName: f.pathExtension == "swift" ? "swift" : "doc.text").font(.system(size: 10)).foregroundColor(f.pathExtension == "swift" ? .orange : .secondary)
 Text(f.lastPathComponent).font(.system(size: 11, weight: .medium)).foregroundColor(primaryText).lineLimit(1)
@@ -2121,7 +2121,7 @@ if !vm.isTelegramEnabled {
 SecureField("Bot Token (@BotFather)", text: $vm.telegramBotToken).textFieldStyle(.plain).font(.system(size: 10.5, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(cardSurface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
 TextField("Seu Chat ID (@userinfobot)", text: $vm.telegramAllowedChatId).textFieldStyle(.plain).font(.system(size: 10.5, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(cardSurface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(borderSoft, lineWidth: 0.7))
 }
-Text("Status: (vm.telegramStatus)").font(.system(size: 9.5)).foregroundColor(vm.isTelegramEnabled ? .green : .secondary)
+Text("Status: \(vm.telegramStatus)").font(.system(size: 9.5)).foregroundColor(vm.isTelegramEnabled ? .green : .secondary)
 }.padding(.horizontal, 14).padding(.bottom, 14)
 }
 }

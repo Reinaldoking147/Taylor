@@ -1096,7 +1096,11 @@ let body: [String: Any] = [
 "model": selectedModel,
 "messages": apiMessages,
 "stream": true,
-"temperature": reasoningLevel == .off ? 0.15 : 0.25,
+"temperature": reasoningLevel == .off ? 0.15 : 0.35,
+"repeat_penalty": 1.18,
+"repeat_last_n": 256,
+"presence_penalty": 0.45,
+"frequency_penalty": 0.35,
 "max_tokens": reasoningLevel == .off ? 1024 : 2048
 ]
 var request = URLRequest(url: url)

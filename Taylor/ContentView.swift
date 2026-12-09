@@ -1127,9 +1127,19 @@ tokensPerSecond: tps
 }
 var finalMsg = messages[assistantIndex]
 finalMsg.isThinkingPhase = false
-if finalMsg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !finalMsg.thinking.isEmpty {
-    finalMsg.content = finalMsg.thinking
-    finalMsg.thinking = ""
+let thinkingTools = extractAllToolTags(from: finalMsg.thinking)
+if extractAllToolTags(from: finalMsg.content).isEmpty && !thinkingTools.isEmpty {
+    finalMsg.content = thinkingTools.joined(separator: "\n")
+} else if finalMsg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !finalMsg.thinking.isEmpty {
+    if toolsManager.isEnabled(.projectFiles) {
+        finalMsg.toolSteps.append("Inspecionou projeto automaticamente")
+        messages[assistantIndex] = finalMsg
+        let filesList = await toolsManager.executeToolCall(rawTag: "[TOOL: list_files | path=\"\"]", projectRoot: projectRootURL)
+        let forceActionPrompt = "[SISTEMA]: Você apenas pensou mas não emitiu nenhuma tag [TOOL: ...] nem resposta final.\n\(filesList)\n\nEmita agora [TOOL: read_file | path=\"Taylor/ContentView.swift\" | start=1 | end=120] ou entregue sua resposta final diretamente fora das tags <think>."
+        await streamLlamaResponse(latestFullPrompt: forceActionPrompt)
+        return
+    }
+    finalMsg.content = "⚠️ O modelo gerou apenas raciocínio interno sem resposta final."
 }
 if let rangeStart = finalMsg.content.range(of: "[MEMORIZAR:"),
    let rangeEnd = finalMsg.content[rangeStart.upperBound...].range(of: "]") {

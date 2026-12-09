@@ -160,6 +160,8 @@ final class LocalCoderViewModel: ObservableObject {
     @Published var newBotName: String = "" 
     private var autoHealAttempts: Int = 0
     private var thinkingRecoveryAttempts: Int = 0
+    private var toolLoopRounds: Int = 0
+    private var executedToolTagsInTurn: Set<String> = []
     @Published var isRunningScript: Bool = false
     @Published var isRebuildingApp: Bool = false
     var taylorRepoURL: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent() }
@@ -900,6 +902,8 @@ messages.removeAll { $0.id == id }
     func sendMessage(overrideText: String? = nil) {
         self.autoHealAttempts = 0
         self.thinkingRecoveryAttempts = 0
+        self.toolLoopRounds = 0
+        self.executedToolTagsInTurn.removeAll()
 let rawText = overrideText ?? inputText
 let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
 guard !trimmed.isEmpty, !isGenerating else { return }
@@ -1246,8 +1250,21 @@ if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsMa
     return
 }
 
-let allTools = extractAllToolTags(from: finalMsg.content)
-if !allTools.isEmpty {
+let rawTools = extractAllToolTags(from: finalMsg.content)
+let allTools = rawTools.filter { !executedToolTagsInTurn.contains($0) }
+if !rawTools.isEmpty && allTools.isEmpty {
+    finalMsg.content = stripAllToolTags(from: finalMsg.content)
+    if finalMsg.content.isEmpty && !finalMsg.thinking.isEmpty {
+        finalMsg.content = finalMsg.thinking
+    }
+    messages[assistantIndex] = finalMsg
+    isGenerating = false
+    persistActiveBotChat()
+    return
+}
+if !allTools.isEmpty && toolLoopRounds < 3 {
+    toolLoopRounds += 1
+    for t in allTools { executedToolTagsInTurn.insert(t) }
     finalMsg.content = stripAllToolTags(from: finalMsg.content)
 
     if let firstDanger = allTools.first(where: { isDangerousTool($0) }), toolsManager.requireConfirmationForDanger {

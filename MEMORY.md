@@ -37,3 +37,5 @@ No arquivo `TaylorApp.swift`, já  | Usuário: procure por erros nos arquivos. a
 2. `Taylo | Usuário: procure por erros.
 
 - [09/12 01:03] Adicionado botão 'Compactar Conversa' para economizar memória e otimizar uso dos tokens
+
+- [09/12 01:47] Adicioneu um botão 'Compactar Conversa' na interface principal para otimizar uso de tokens e economizar memória.

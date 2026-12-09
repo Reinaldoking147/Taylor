@@ -407,7 +407,7 @@ case "schedule_task":
             let buildProc = Process()
             buildProc.executableURL = URL(fileURLWithPath: "/bin/zsh")
             buildProc.currentDirectoryURL = taylorRepoRoot
-            buildProc.arguments = ["-c", "xcodebuild -scheme Taylor -configuration Debug build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD SUCCEEDED|BUILD FAILED' | tail -n 15"]
+            buildProc.arguments = ["-c", "OUT=$(xcodebuild -scheme Taylor -configuration Debug -derivedDataPath /tmp/TaylorAgentBuild build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|BUILD SUCCEEDED|BUILD FAILED' | tail -n 15); rm -rf /tmp/TaylorAgentBuild; printf '%s\n' \"$OUT\""]
             let pipe = Pipe()
             buildProc.standardOutput = pipe
             buildProc.standardError = pipe
@@ -444,7 +444,9 @@ case "schedule_task":
     let checkCmd = """
     if ls *.xcodeproj >/dev/null 2>&1; then
         SCHEME=$(ls -d *.xcodeproj | head -n 1 | sed 's/.xcodeproj//')
-        xcodebuild -scheme "$SCHEME" -configuration Debug build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | tail -n 25
+        OUT=$(xcodebuild -scheme "$SCHEME" -configuration Debug -derivedDataPath /tmp/TaylorAgentBuild build CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | tail -n 25)
+        rm -rf /tmp/TaylorAgentBuild
+        printf "%s\n" "$OUT"
     elif [ -f Package.swift ]; then
         swift build 2>&1 | tail -n 25
     else

@@ -154,3 +154,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 * **Workspaces de Bots por Projeto & Tela Limpa (`ContentView.swift`):** Adicionado gerenciador `TaylorBotWorkspace` na barra lateral para vincular e alternar bots por diretório de projeto e removidos botões redundantes do centro da tela inicial.
 
 * **Navegação em Duas Telas na Barra Lateral (`ProjectContextSidebar`):** Tela inicial exibe `MEUS BOTS` com criação vinculada a pastas e exclusão limpa; ao selecionar um bot, a barra alterna para o workspace exclusivo com botão `← Bots`, editores `SOUL`/`AGENT`/`MEMORY`, arquivos anexados salvos por bot e restauração contínua do histórico de chat.
+
+* **Compilação Temporária Isolada (`TaylorAgentTools.swift`):** Os comandos `self_evolve` e `check_build` compilam em `/tmp/TaylorAgentBuild` e removem a pasta temporária logo após validar o build, evitando lock no HD externo e mantendo zero uso extra de SSD.

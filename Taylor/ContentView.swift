@@ -999,6 +999,12 @@ let trimmedMemory = memoryText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !ragContext.isEmpty {
             systemSections.append(ragContext)
         }
+        if let items = try? FileManager.default.contentsOfDirectory(atPath: projectRootURL.path) {
+            let visible = items.filter { !$0.hasPrefix(".") }.sorted().prefix(40).joined(separator: ", ")
+            if !visible.isEmpty {
+                systemSections.append("=== ARQUIVOS REAIS NA PASTA DO PROJETO (\(projectRootURL.lastPathComponent)) ===\n\(visible)")
+            }
+        }
         let toolsPrompt = toolsManager.buildToolsSystemPrompt()
         if !toolsPrompt.isEmpty {
             systemSections.append(toolsPrompt)
@@ -1154,8 +1160,10 @@ Task.detached(priority: .utility) {
     )
 }
 
+let hadEmptyBashBlock = finalMsg.content.range(of: "```bash\\s*```", options: .regularExpression) != nil
 finalMsg.content = finalMsg.content.replacingOccurrences(of: "```bash\\s*```", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
-let hasEmptyBash = finalMsg.content.isEmpty
+let isEmptyNarration = finalMsg.content.lowercased().hasPrefix("vou listar") || finalMsg.content.lowercased().hasPrefix("vou ler") || finalMsg.content.lowercased().hasPrefix("vou analisar")
+let hasEmptyBash = hadEmptyBashBlock || (isEmptyNarration && extractAllToolTags(from: finalMsg.content).isEmpty)
 if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsManager.isEnabled(.projectFiles) {
     finalMsg.content = ""
     finalMsg.toolSteps.append("Listou arquivos automaticamente")
@@ -2259,8 +2267,9 @@ if message.content.isEmpty {
         .controlSize(.small)
         .padding(.vertical, 6)
 } else {
-    if !message.content.isEmpty {
-        Text(message.content)
+    let displayContent = message.content.replacingOccurrences(of: "```bash\\s*```", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !displayContent.isEmpty {
+        Text(displayContent)
             .font(.system(size: 13))
             .foregroundColor(primaryText)
             .textSelection(.enabled)

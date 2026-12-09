@@ -178,7 +178,7 @@ final class LocalCoderViewModel: ObservableObject {
         statusText = "Recompilando..."
         let repoPath = taylorRepoURL.path
         Task.detached(priority: .userInitiated) {
-            let cmd = "cd \"\(repoPath)\" && xcodebuild -scheme Taylor -destination \"platform=macOS\" -configuration Debug build CODE_SIGNING_ALLOWED=NO >/tmp/taylor_rebuild.log 2>&1 && APP_PATH=\"/Volumes/Hd Servidor/Xcode/Products/Debug/Taylor.app\" && [ ! -d \"$APP_PATH\" ] && APP_PATH=\"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\"; if [ -d \"$APP_PATH\" ]; then (sleep 0.8; open -n \"$APP_PATH\") & exit 0; else exit 1; fi"
+            let cmd = "rm -rf \"/Volumes/Hd Servidor/Xcode/Intermediates.noindex/XCBuildData\" && cd \"\(repoPath)\" && xcodebuild -scheme Taylor -destination \"platform=macOS\" -configuration Debug build CODE_SIGNING_ALLOWED=NO >/tmp/taylor_rebuild.log 2>&1 && if [ -d \"/Volumes/Hd Servidor/Xcode/Products/Debug/Taylor.app\" ]; then (sleep 0.8; open -n \"/Volumes/Hd Servidor/Xcode/Products/Debug/Taylor.app\") & exit 0; elif [ -d \"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\" ]; then (sleep 0.8; open -n \"/tmp/TaylorSelfRestart/Build/Products/Debug/Taylor.app\") & exit 0; else exit 1; fi"
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/bin/zsh")
             proc.arguments = ["-c", cmd]

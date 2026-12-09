@@ -1106,6 +1106,7 @@ let body: [String: Any] = [
 "frequency_penalty": 0.35,
 "max_tokens": reasoningLevel == .off ? 1024 : 2048
 ]
+let nativeTools = toolsManager.buildOpenAIToolsSchema(); if !nativeTools.isEmpty { body["tools"] = nativeTools; body["tool_choice"] = "auto" }
 var request = URLRequest(url: url)
 request.httpMethod = "POST"
 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1150,7 +1151,7 @@ errBody += line }
     return
 }
 var accumulatedRaw = ""
-var chunkCount = 0
+var chunkCount = 0; var nativeToolCalls: [Int: (name: String, args: String)] = [:]
 for try await line in bytes.lines {
 let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 let cleanLine = trimmedLine.hasPrefix("data: ") ? String(trimmedLine.dropFirst(6)) : trimmedLine
@@ -1159,6 +1160,7 @@ let data = cleanLine.data(using: .utf8),
 let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
 let choices = json["choices"] as? [[String: Any]],
 let delta = choices.first?["delta"] as? [String: Any] else { continue }
+if let tcArray = delta["tool_calls"] as? [[String: Any]] { for tc in tcArray { let i = tc["index"] as? Int ?? 0; var cur = nativeToolCalls[i] ?? (name: "", args: ""); if let fn = tc["function"] as? [String: Any] { if let n = fn["name"] as? String { cur.name += n }; if let a = fn["arguments"] as? String { cur.args += a } }; nativeToolCalls[i] = cur } }
 let reasoningChunk = delta["reasoning_content"] as? String ?? ""
 let contentChunk = delta["content"] as? String ?? ""
 guard !reasoningChunk.isEmpty || !contentChunk.isEmpty else { continue }
@@ -1251,7 +1253,7 @@ if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsMa
     return
 }
 
-let rawTools = extractAllToolTags(from: finalMsg.content)
+let nativeTags = convertNativeToolCallsToTags(nativeToolCalls); let rawTools = nativeTags.isEmpty ? extractAllToolTags(from: finalMsg.content) : nativeTags
 let allTools = rawTools.filter { !executedToolTagsInTurn.contains($0) }
 if !rawTools.isEmpty && allTools.isEmpty {
     finalMsg.content = stripAllToolTags(from: finalMsg.content)
@@ -1396,6 +1398,8 @@ func deleteTrackedProject(_ name: String) {
         hasMemoryFile = false
     }
 }
+
+func convertNativeToolCallsToTags(_ calls: [Int: (name: String, args: String)]) -> [String] { var r: [String] = []; for idx in calls.keys.sorted() { guard let it = calls[idx], !it.name.isEmpty else { continue }; var p: [String] = []; if let d = it.args.data(using: .utf8), let dict = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { for (k, v) in dict { if let s = v as? String { p.append("\(k)=\"\(s.replacingOccurrences(of: "\"", with: "\\\""))\"") } else { p.append("\(k)=\(v)") } } }; r.append(p.isEmpty ? "[TOOL: \(it.name)]" : "[TOOL: \(it.name) | " + p.joined(separator: " | ") + "]") }; return r }
 
 func extractAllToolTags(from text: String) -> [String] {
     var tags: [String] = []

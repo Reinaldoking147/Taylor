@@ -196,19 +196,21 @@ final class LocalCoderViewModel: ObservableObject {
         if isTelegramEnabled { startTelegramPolling() }
     
         NotificationCenter.default.addObserver(forName: NSNotification.Name("TaylorMemoryUpdated"), object: nil, queue: .main) { [weak self] _ in
-            self?.loadProjectContextFiles()
-            self?.refreshTrackedProjects()
-            self?.memoryNotification = "🧠 Taylor memorizou um novo aprendizado no MEMORY.md"
-            Task {
+            guard let vm = self else { return }
+            Task { @MainActor in
+                vm.loadProjectContextFiles()
+                vm.refreshTrackedProjects()
+                vm.memoryNotification = "🧠 Taylor memorizou um novo aprendizado no MEMORY.md"
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
-                await MainActor.run {
-                    if self?.memoryNotification?.hasPrefix("🧠") == true { self?.memoryNotification = nil }
-                }
+                if vm.memoryNotification?.hasPrefix("🧠") == true { vm.memoryNotification = nil }
             }
         }
         NotificationCenter.default.addObserver(forName: NSNotification.Name("TaylorScheduledPrompt"), object: nil, queue: .main) { [weak self] note in
-            if let prompt = note.object as? String, self?.isGenerating == false {
-                self?.sendMessage(overrideText: "[ROTINA AGENDADA]: \(prompt)")
+            guard let vm = self, let prompt = note.object as? String else { return }
+            Task { @MainActor in
+                if !vm.isGenerating {
+                    vm.sendMessage(overrideText: "[ROTINA AGENDADA]: \(prompt)")
+                }
             }
         }
     }

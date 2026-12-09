@@ -968,7 +968,7 @@ private func autoCleanContextIfNeeded() {
 
 
 
-private func streamLlamaResponse(latestFullPrompt: String, imageDataURL: String? = nil) async {
+private func streamLlamaResponse(latestFullPrompt: String, imageDataURL: String? = nil, existingAssistantIndex: Int? = nil) async {
 guard let url = URL(string: "http://localhost:\(serverPort)/v1/chat/completions") else {
 isGenerating = false
 return
@@ -1071,16 +1071,29 @@ request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 let activeModel = selectedModel
 var firstTokenTime: Date? = nil
-let assistantPlaceholder = ChatMessage(
-role: "assistant",
-content: "",
-thinking: "",
-isThinkingPhase: false,
-attachedFileName: nil,
-modelUsed: activeModel
-)
-messages.append(assistantPlaceholder)
-let assistantIndex = messages.count - 1
+let assistantIndex: Int
+let priorThinking: String
+let priorSteps: [String]
+if let idx = existingAssistantIndex, messages.indices.contains(idx) {
+    assistantIndex = idx
+    priorThinking = messages[idx].thinking
+    priorSteps = messages[idx].toolSteps
+    messages[idx].content = ""
+    messages[idx].isThinkingPhase = true
+} else {
+    let assistantPlaceholder = ChatMessage(
+        role: "assistant",
+        content: "",
+        thinking: "",
+        isThinkingPhase: false,
+        attachedFileName: nil,
+        modelUsed: activeModel
+    )
+    messages.append(assistantPlaceholder)
+    assistantIndex = messages.count - 1
+    priorThinking = ""
+    priorSteps = []
+}
 let config = URLSessionConfiguration.default
 config.timeoutIntervalForRequest = 600
 config.timeoutIntervalForResource = 600
@@ -1121,17 +1134,27 @@ if !reasoningChunk.isEmpty || !messages[assistantIndex].thinking.isEmpty && !acc
 }
 let elapsed = max(0.1, Date().timeIntervalSince(firstTokenTime ?? Date()))
 let tps = Double(chunkCount) / elapsed
-messages[assistantIndex] = ChatMessage(
-role: "assistant",
-content: parsed.answer,
-thinking: parsed.thinking,
-isThinkingPhase: parsed.isStillThinking,
-attachedFileName: nil,
-modelUsed: activeModel,
-tokenCount: chunkCount,
-elapsedSeconds: elapsed,
-tokensPerSecond: tps
+let mergedThinking: String
+if priorThinking.isEmpty {
+    mergedThinking = parsed.thinking
+} else if parsed.thinking.isEmpty {
+    mergedThinking = priorThinking
+} else {
+    mergedThinking = priorThinking + "\n\n---\n\n" + parsed.thinking
+}
+var updatedMsg = ChatMessage(
+    role: "assistant",
+    content: parsed.answer,
+    thinking: mergedThinking,
+    isThinkingPhase: parsed.isStillThinking,
+    toolSteps: priorSteps,
+    attachedFileName: nil,
+    modelUsed: activeModel,
+    tokenCount: chunkCount,
+    elapsedSeconds: elapsed,
+    tokensPerSecond: tps
 )
+messages[assistantIndex] = updatedMsg
 }
 var finalMsg = messages[assistantIndex]
 finalMsg.isThinkingPhase = false
@@ -1144,7 +1167,7 @@ if extractAllToolTags(from: finalMsg.content).isEmpty && !thinkingTools.isEmpty 
         messages[assistantIndex] = finalMsg
         let filesList = await toolsManager.executeToolCall(rawTag: "[TOOL: list_files | path=\"\"]", projectRoot: projectRootURL)
         let forceActionPrompt = "[SISTEMA]: Você apenas pensou mas não emitiu nenhuma tag [TOOL: ...] nem resposta final.\n\(filesList)\n\nEmita agora [TOOL: read_file | path=\"Taylor/ContentView.swift\" | start=1 | end=120] ou entregue sua resposta final diretamente fora das tags <think>."
-        await streamLlamaResponse(latestFullPrompt: forceActionPrompt)
+        await streamLlamaResponse(latestFullPrompt: forceActionPrompt, existingAssistantIndex: assistantIndex)
         return
     }
     finalMsg.content = "⚠️ O modelo gerou apenas raciocínio interno sem resposta final."
@@ -1188,7 +1211,7 @@ if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsMa
     messages[assistantIndex] = finalMsg
     let autoFiles = await toolsManager.executeToolCall(rawTag: "[TOOL: list_files | path=\"\"]", projectRoot: projectRootURL)
     let retryPrompt = "[ARQUIVOS REAIS DO PROJETO]:\n\(autoFiles)\n\nLeia o arquivo principal usando [TOOL: read_file | path=\"ContentView.swift\" | start=1 | end=120] ou responda diretamente."
-    await streamLlamaResponse(latestFullPrompt: retryPrompt)
+    await streamLlamaResponse(latestFullPrompt: retryPrompt, existingAssistantIndex: assistantIndex)
     return
 }
 
@@ -1229,7 +1252,7 @@ if !allTools.isEmpty {
             O erro já foi registrado no MEMORY.md para você nunca repeti-lo.
             Leia as linhas afetadas com [TOOL: read_file | ...] e emita um novo [TOOL: self_evolve | file="\(failedFile)" | find="..." | replace="..."] para corrigir.
             """
-            await streamLlamaResponse(latestFullPrompt: healPrompt)
+            await streamLlamaResponse(latestFullPrompt: healPrompt, existingAssistantIndex: assistantIndex)
             return
         }
 
@@ -1250,7 +1273,7 @@ if !allTools.isEmpty {
 
     let originalGoal = messages.last(where: { $0.role == "user" })?.content ?? ""
     let followUp = "[OBJETIVO DO USUÁRIO]: \(String(originalGoal.prefix(500)))\n\n" + combinedOutputs.joined(separator: "\n\n") + "\n\nContinue exatamente de onde parou sem repetir etapas já concluídas."
-    await streamLlamaResponse(latestFullPrompt: followUp)
+    await streamLlamaResponse(latestFullPrompt: followUp, existingAssistantIndex: assistantIndex)
     return
 }
 } catch {

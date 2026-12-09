@@ -156,3 +156,5 @@ for m in glob.glob(f"{base}/manifests/**/library/*/*", recursive=True):
 * **Navegação em Duas Telas na Barra Lateral (`ProjectContextSidebar`):** Tela inicial exibe `MEUS BOTS` com criação vinculada a pastas e exclusão limpa; ao selecionar um bot, a barra alterna para o workspace exclusivo com botão `← Bots`, editores `SOUL`/`AGENT`/`MEMORY`, arquivos anexados salvos por bot e restauração contínua do histórico de chat.
 
 * **Compilação Temporária Isolada (`TaylorAgentTools.swift`):** Os comandos `self_evolve` e `check_build` compilam em `/tmp/TaylorAgentBuild` e removem a pasta temporária logo após validar o build, evitando lock no HD externo e mantendo zero uso extra de SSD.
+
+* **Bolha Única Contínua no Loop Agêntico (`ContentView.swift`):** Todas as etapas de ferramentas (`toolSteps`) e blocos de raciocínio (`thinking`) de uma mesma tarefa são consolidados em uma única mensagem do assistente, mantendo a linha de pensamento contínua.

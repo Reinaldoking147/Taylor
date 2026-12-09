@@ -115,7 +115,7 @@ final class TaylorToolsManager: ObservableObject {
         if let saved = UserDefaults.standard.stringArray(forKey: storageKey) {
             self.enabledTools = Set(saved)
         } else {
-            self.enabledTools = Set([TaylorToolID.projectFiles.rawValue, TaylorToolID.skillsManager.rawValue])
+            self.enabledTools = Set([TaylorToolID.projectFiles.rawValue, TaylorToolID.skillsManager.rawValue, TaylorToolID.selfEvolve.rawValue, TaylorToolID.autoFixBuild.rawValue])
         }
         reloadSkillsSummary()
     }

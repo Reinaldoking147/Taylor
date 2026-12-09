@@ -191,10 +191,10 @@ final class TaylorToolsManager: ObservableObject {
             tools.append(makeTool("read_file", "Lê linhas de um arquivo do projeto.", ["path": ["type": "string"], "start": ["type": "integer"], "end": ["type": "integer"]], ["path"]))
             tools.append(makeTool("search_files", "Busca texto no código do projeto.", ["query": ["type": "string"]], ["query"]))
         }
-        if isEnabled(.fileEditor) {
+        if isEnabled(.codeEditor) {
             tools.append(makeTool("patch_file", "Substitui um trecho exato em um arquivo do projeto.", ["path": ["type": "string"], "find": ["type": "string"], "replace": ["type": "string"]], ["path", "find", "replace"]))
         }
-        if isEnabled(.terminalExec) {
+        if isEnabled(.terminal) {
             tools.append(makeTool("terminal", "Executa um comando shell no diretório do projeto.", ["command": ["type": "string"]], ["command"]))
         }
         if isEnabled(.webSearch) {
@@ -378,7 +378,7 @@ guard isEnabled(.skillsManager) else { return "Ferramenta 'Habilidades' desativa
 let files = (try? FileManager.default.contentsOfDirectory(atPath: skillsDirectory.path)) ?? []
 return files.isEmpty ? "Nenhuma Skill salva ainda." : "Skills disponíveis: " + files.joined(separator: ", ")
 case "terminal":
-guard isEnabled(.terminalExec) else { return "Ferramenta 'Terminal' desativada." }
+guard isEnabled(.terminal) else { return "Ferramenta 'Terminal' desativada." }
 guard let cmd = params["cmd"], !cmd.isEmpty else { return "Parâmetro 'cmd' obrigatório." }
 let proc = Process()
 proc.executableURL = URL(fileURLWithPath: "/bin/zsh")

@@ -1000,10 +1000,17 @@ let trimmedMemory = memoryText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !ragContext.isEmpty {
             systemSections.append(ragContext)
         }
-        if let items = try? FileManager.default.contentsOfDirectory(atPath: projectRootURL.path) {
-            let visible = items.filter { !$0.hasPrefix(".") }.sorted().prefix(40).joined(separator: ", ")
-            if !visible.isEmpty {
-                systemSections.append("=== ARQUIVOS REAIS NA PASTA DO PROJETO (\(projectRootURL.lastPathComponent)) ===\n\(visible)")
+        if let enumerator = FileManager.default.enumerator(at: projectRootURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            var relPaths: [String] = []
+            let basePrefix = projectRootURL.path + "/"
+            while let fileURL = enumerator.nextObject() as? URL {
+                let rel = fileURL.path.replacingOccurrences(of: basePrefix, with: "")
+                if rel.hasPrefix(".git") || rel.contains(".xcodeproj/") || rel.contains("Assets.xcassets/") { continue }
+                relPaths.append(rel)
+                if relPaths.count >= 45 { break }
+            }
+            if !relPaths.isEmpty {
+                systemSections.append("=== CAMINHOS REAIS DO PROJETO (\(projectRootURL.lastPathComponent)) ===\n" + relPaths.sorted().joined(separator: "\n"))
             }
         }
         let toolsPrompt = toolsManager.buildToolsSystemPrompt()
@@ -1241,7 +1248,8 @@ if !allTools.isEmpty {
         combinedOutputs.append("[\(stepName)]:\n\(toolResult)\(extraBuildCheck)")
     }
 
-    let followUp = combinedOutputs.joined(separator: "\n\n") + "\n\nAgora conclua sua resposta com base nos resultados acima."
+    let originalGoal = messages.last(where: { $0.role == "user" })?.content ?? ""
+    let followUp = "[OBJETIVO DO USUÁRIO]: \(String(originalGoal.prefix(500)))\n\n" + combinedOutputs.joined(separator: "\n\n") + "\n\nContinue exatamente de onde parou sem repetir etapas já concluídas."
     await streamLlamaResponse(latestFullPrompt: followUp)
     return
 }

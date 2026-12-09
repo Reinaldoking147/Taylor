@@ -73,24 +73,22 @@ final class TaylorBrainEngine {
         let cleanUser = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAI = assistantResponse.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard cleanUser.count >= 12, cleanAI.count >= 25 else { return }
-        guard !cleanUser.hasPrefix("[RESULTADO DA FERRAMENTA") else { return }
+        guard cleanUser.count >= 15, cleanAI.count >= 30 else { return }
+        let internalPrefixes = ["[RESULTADO", "[Listou", "[Leu", "[Buscou", "[Aplicou", "[Executou", "[Pesquisou", "[Verificou", "[ARQUIVOS", "[SISTEMA]", "[FALHA", "[AUTO-CORREÇÃO", "[ROTINA"]
+        if internalPrefixes.contains(where: { cleanUser.hasPrefix($0) }) { return }
+        if cleanAI.contains("[TOOL:") || cleanAI.contains("```") { return }
 
         let reflectionPrompt = """
-        Resuma em UMA única frase curta e objetiva o principal aprendizado técnico, preferência do usuário ou decisão discutida abaixo. Sempre extraia o ponto mais útil:
+        Se houver uma decisão técnica importante, regra ou preferência do usuário abaixo, resuma em UMA frase curta (máx 150 caracteres). Se for apenas conversa comum ou leitura de arquivo, responda exatamente: NADA.
 
-        USUÁRIO: \(String(cleanUser.prefix(700)))
-        ASSISTENTE: \(String(cleanAI.prefix(900)))
+        USUÁRIO: \(String(cleanUser.prefix(600)))
+        ASSISTENTE: \(String(cleanAI.prefix(800)))
         """
 
-        let extracted = await queryQuickLLM(prompt: reflectionPrompt, port: serverPort, model: modelName)
-        let fact: String
-        if let rawLearned = extracted?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "-*•\"' ")),
-           rawLearned.count >= 10 {
-            fact = String(rawLearned.prefix(240))
-        } else {
-            fact = "Sobre '\(String(cleanUser.prefix(70)))': \(String(cleanAI.prefix(140)))"
-        }
+        guard let extracted = await queryQuickLLM(prompt: reflectionPrompt, port: serverPort, model: modelName) else { return }
+        let cleaned = extracted.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "-*•\"' "))
+        guard cleaned.count >= 12, !cleaned.uppercased().contains("NADA"), !cleaned.contains("[TOOL:"), !cleaned.contains("```") else { return }
+        let fact = String(cleaned.prefix(200))
 
         let kbURL = knowledgeBaseURL(for: projectRoot)
         let entry: [String: String] = [

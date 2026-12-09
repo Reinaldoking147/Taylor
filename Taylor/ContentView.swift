@@ -1154,7 +1154,7 @@ let watchdogTask = Task {
         if Date().timeIntervalSince(lastTokenTime) > 14.0 {
             await MainActor.run {
                 self.statusText = "Timeout GPU (14s)"
-                self.currentTask?.cancel()
+                self.generationTask?.cancel()
             }
             break
         }

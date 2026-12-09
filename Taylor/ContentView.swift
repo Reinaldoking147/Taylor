@@ -1049,6 +1049,9 @@ let trimmedMemory = memoryText.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let toolsPrompt = toolsManager.buildToolsSystemPrompt()
         if !toolsPrompt.isEmpty {
+            systemSections.append("REGRA CRÍTICA DE EXECUÇÃO: Você NÃO é apenas um chat passivo. O aplicativo Taylor executa suas tags [TOOL: ...] diretamente no macOS. NUNCA diga que não tem acesso a arquivos, terminal ou compilação. Quando precisar agir, emita imediatamente a tag [TOOL: ...] correspondente.")
+        }
+        if !toolsPrompt.isEmpty {
             systemSections.append(toolsPrompt)
         }
         let isShortGreeting = latestFullPrompt.count <= 30

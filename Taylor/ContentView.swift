@@ -1151,9 +1151,9 @@ var lastTokenTime = Date()
 let watchdogTask = Task {
     while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
-        if Date().timeIntervalSince(lastTokenTime) > 14.0 {
+        if Date().timeIntervalSince(lastTokenTime) > (chunkCount == 0 ? 60.0 : 25.0) {
             await MainActor.run {
-                self.statusText = "Timeout GPU (14s)"
+                self.statusText = "Timeout GPU (25s)"
                 self.generationTask?.cancel()
             }
             break

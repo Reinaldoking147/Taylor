@@ -30,3 +30,10 @@ No arquivo `TaylorApp.swift`, já  | Usuário: procure por erros nos arquivos. a
 
 1. `ContentView.swift`
 2. `Taylo | Usuário: procure por erros.
+
+- [09/12 00:56] Resumo de sessão limpa: Taylor: Os seguintes são os arquivos Swift presentes em sua pasta `/Users/rei/Desktop/Taylor`:
+
+1. `ContentView.swift`
+2. `Taylo | Usuário: procure por erros.
+
+- [09/12 01:03] Adicionado botão 'Compactar Conversa' para economizar memória e otimizar uso dos tokens

@@ -1168,15 +1168,8 @@ if !reasoningChunk.isEmpty || !messages[assistantIndex].thinking.isEmpty && !acc
 }
 let elapsed = max(0.1, Date().timeIntervalSince(firstTokenTime ?? Date()))
 let tps = Double(chunkCount) / elapsed
-let mergedThinking: String
-if priorThinking.isEmpty {
-    mergedThinking = parsed.thinking
-} else if parsed.thinking.isEmpty {
-    mergedThinking = priorThinking
-} else {
-    mergedThinking = priorThinking + "\n\n---\n\n" + parsed.thinking
-}
-var updatedMsg = ChatMessage(
+let mergedThinking = parsed.thinking.isEmpty ? priorThinking : parsed.thinking
+let updatedMsg = ChatMessage(
     role: "assistant",
     content: parsed.answer,
     thinking: mergedThinking,
@@ -1262,7 +1255,12 @@ if !rawTools.isEmpty && allTools.isEmpty {
     persistActiveBotChat()
     return
 }
-if !allTools.isEmpty && toolLoopRounds < 3 {
+if !allTools.isEmpty && toolLoopRounds >= 2 {
+    let finalPrompt = "[SISTEMA - LIMITE DE FERRAMENTAS ATINGIDO]: Você já leu os arquivos necessários. NÃO emita nenhuma tag [TOOL: ...]. Escreva AGORA a resposta final completa e objetiva para o usuário."
+    await streamLlamaResponse(latestFullPrompt: finalPrompt, existingAssistantIndex: assistantIndex)
+    return
+}
+if !allTools.isEmpty && toolLoopRounds < 2 {
     toolLoopRounds += 1
     for t in allTools { executedToolTagsInTurn.insert(t) }
     finalMsg.content = stripAllToolTags(from: finalMsg.content)
@@ -1320,7 +1318,8 @@ if !allTools.isEmpty && toolLoopRounds < 3 {
     }
 
     let originalGoal = messages.last(where: { $0.role == "user" })?.content ?? ""
-    let followUp = "[OBJETIVO DO USUÁRIO]: \(String(originalGoal.prefix(500)))\n\n" + combinedOutputs.joined(separator: "\n\n") + "\n\nContinue exatamente de onde parou sem repetir etapas já concluídas."
+    let alreadyDone = executedToolTagsInTurn.joined(separator: ", ")
+    let followUp = "[OBJETIVO DO USUÁRIO]: \(String(originalGoal.prefix(500)))\n[FERRAMENTAS JÁ EXECUTADAS - NÃO REPITA]: \(alreadyDone)\n\n" + combinedOutputs.joined(separator: "\n\n") + "\n\nCom base nesses resultados já obtidos, entregue agora a resposta final ao usuário sem repetir análises anteriores."
     await streamLlamaResponse(latestFullPrompt: followUp, existingAssistantIndex: assistantIndex)
     return
 }

@@ -1154,7 +1154,8 @@ Task.detached(priority: .utility) {
     )
 }
 
-let hasEmptyBash = finalMsg.content.contains("```bash\n```") || finalMsg.content.contains("```bash\n\n```")
+finalMsg.content = finalMsg.content.replacingOccurrences(of: "```bash\\s*```", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+let hasEmptyBash = finalMsg.content.isEmpty
 if extractAllToolTags(from: finalMsg.content).isEmpty && hasEmptyBash && toolsManager.isEnabled(.projectFiles) {
     finalMsg.content = ""
     finalMsg.toolSteps.append("Listou arquivos automaticamente")

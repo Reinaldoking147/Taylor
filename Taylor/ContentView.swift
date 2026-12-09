@@ -1148,19 +1148,6 @@ errBody += line }
 }
 var accumulatedRaw = ""
 var chunkCount = 0
-var let watchdogTask = Task {
-    while !Task.isCancelled {
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
-        if Date().timeIntervalSince(lastTokenTime) > 180.0 {
-            await MainActor.run {
-                self.statusText = "Timeout GPU (25s)"
-                self.generationTask?.cancel()
-            }
-            break
-        }
-    }
-}
-defer { watchdogTask.cancel() }
 for try await line in bytes.lines {
 let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 let cleanLine = trimmedLine.hasPrefix("data: ") ? String(trimmedLine.dropFirst(6)) : trimmedLine

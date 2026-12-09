@@ -111,3 +111,15 @@ Conteúdo de TaylorApp.swift (linhas 1-13):
 1:': ```bash
 [TOOL: list_files | path="Taylor"]
 ```
+- Sobre 'Leia Taylor/ContentView.swift com read_file e use self_evolve para cor': ```bash
+[TOOL: read_file | path="Taylor/ContentView.swift" | start=1 | end=300]
+```
+- Sobre '[Leu trecho de arquivo]:
+Conteúdo de ContentView.swift (linhas 1-300):': ```bash
+python3 << 'EOF'
+import os
+import sys
+
+file_path = "Taylor/ContentView.swift"
+if not os.path.exists(file_path):
+    print(f"Erro: Ar

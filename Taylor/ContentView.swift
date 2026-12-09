@@ -978,7 +978,8 @@ let fence = String(repeating: Character(UnicodeScalar(96)), count: 3)
 var systemSections: [String] = [
 """
 Você é um engenheiro sênior especialista em Swift e macOS trabalhando no projeto localizado em: \(projectRootURL.path).
-Sempre que precisar alterar arquivos, forneça um bloco \(fence)bash com um script python3 atômico e seguro (validando assert count == 1 e contagem de chaves { == }).
+Para editar arquivos do próprio Taylor (ContentView.swift, TaylorAgentTools.swift, etc.), use SEMPRE a tag [TOOL: self_evolve | file="ContentView.swift" | find="trecho_exato" | replace="novo_trecho"] em vez de blocos bash.
+Para projetos externos, use [TOOL: patch_file | path="..." | find="..." | replace="..."] ou um bloco \(fence)bash com python3 validando apenas assert content.count(alvo) == 1 e contagem de chaves { == } (nunca valide contagem de linhas).
 Se durante a conversa surgir uma decisão arquitetural, preferência importante ou regra permanente deste projeto, inclua no final da sua resposta a tag [MEMORIZAR: resumo curto em 1 frase] para que o sistema salve automaticamente no MEMORY.md.
 """
 ]
@@ -1412,6 +1413,10 @@ await MainActor.run {
 self.isRunningScript = false
 withAnimation(.snappy(duration: 0.22)) {
 self.lastExecutionOutput = status == 0 ? "✅ Sucesso:\n\(fallbackMsg)" : "❌ Erro (\(status)):\n\(output)"
+if status != 0 && self.autoHealAttempts < 2 {
+    self.autoHealAttempts += 1
+    self.sendMessage(overrideText: "O script falhou ao executar com o seguinte erro:\n\(output)\n\nCorrija o script ou aplique a alteração diretamente usando [TOOL: self_evolve | ...].")
+}
 if status == 0 && self.toolsManager.isEnabled(.autoFixBuild) {
     Task {
         let buildOut = await self.toolsManager.executeToolCall(rawTag: "[TOOL: check_build]", projectRoot: self.projectRootURL)

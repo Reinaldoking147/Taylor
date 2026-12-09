@@ -1140,7 +1140,8 @@ do {
 let (bytes, response) = try await customSession.bytes(for: request)
 if let http = response as? HTTPURLResponse, http.statusCode != 200 {
     var errBody = ""
-    for try await line in bytes.lines { errBody += line }
+    for try await line in bytes.lines {
+lastTokenTime = Date() errBody += line }
     messages[assistantIndex] = ChatMessage(role: "assistant", content: "Erro HTTP \(http.statusCode): \(errBody)", thinking: "", isThinkingPhase: false, attachedFileName: nil, modelUsed: activeModel)
     isGenerating = false
     return
@@ -1151,7 +1152,7 @@ var lastTokenTime = Date()
 let watchdogTask = Task {
     while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
-        if Date().timeIntervalSince(lastTokenTime) > (chunkCount == 0 ? 60.0 : 25.0) {
+        if Date().timeIntervalSince(lastTokenTime) > 180.0 {
             await MainActor.run {
                 self.statusText = "Timeout GPU (25s)"
                 self.generationTask?.cancel()
@@ -1162,6 +1163,7 @@ let watchdogTask = Task {
 }
 defer { watchdogTask.cancel() }
 for try await line in bytes.lines {
+lastTokenTime = Date()
 let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 let cleanLine = trimmedLine.hasPrefix("data: ") ? String(trimmedLine.dropFirst(6)) : trimmedLine
 guard cleanLine != "[DONE]",

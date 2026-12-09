@@ -1744,6 +1744,7 @@ userBubbleColor: pastelUserBubble,
 badgeColor: pastelBadge,
 cardSurface: cardSurface,
 primaryText: primaryText,
+isActivelyStreaming: vm.isGenerating && msg.id == vm.messages.last?.id,
 extractedScript: msg.role == "assistant" && !vm.isGenerating ? vm.extractBashScript(from: msg.content) : nil,
 isRunningScript: vm.isRunningScript,
 isAutoMemorizing: vm.memoryNotification != nil && msg.id == vm.messages.last?.id,
@@ -2178,6 +2179,7 @@ let userBubbleColor: Color
 let badgeColor: Color
 let cardSurface: Color
 let primaryText: Color
+var isActivelyStreaming: Bool = false
 let extractedScript: String?
 let isRunningScript: Bool
 var isAutoMemorizing: Bool = false
@@ -2277,10 +2279,13 @@ Text(message.thinking)
 .background(cardSurface, in: RoundedRectangle(cornerRadius: 10))
 }
 }
-if message.content.isEmpty {
-    ProgressView()
-        .controlSize(.small)
-        .padding(.vertical, 6)
+let cleanDisplay = message.content.replacingOccurrences(of: "```bash\\s*```", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+if cleanDisplay.isEmpty {
+    if isActivelyStreaming {
+        ProgressView()
+            .controlSize(.small)
+            .padding(.vertical, 6)
+    }
 } else {
     let displayContent = message.content.replacingOccurrences(of: "```bash\\s*```", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     if !displayContent.isEmpty {
